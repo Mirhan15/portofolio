@@ -443,7 +443,7 @@ window.CityRace = function (api) {
     const n = players.length;
     if (net.isHost) {
       $('rlStart').hidden = false; $('rlStart').disabled = n < 2;
-      $('rlWait').textContent = n < 2 ? 'Bagikan kode atau link ke temanmu. Tombol mulai aktif setelah ada yang bergabung.' : n + ' pemain siap. Mulai kapan saja!';
+      $('rlWait').textContent = n < 2 ? 'Bagikan kode atau link ke temanmu, lalu kembali ke halaman ini dan biarkan tetap terbuka sampai temanmu masuk.' : n + ' pemain siap. Mulai kapan saja!';
     } else { $('rlStart').hidden = true; $('rlWait').textContent = 'Menunggu host memulai balapan…'; }
   }
   function backToMenu(text) {
@@ -474,8 +474,10 @@ window.CityRace = function (api) {
       syncRemotes(net.players); renderRoom(net.players);
     } catch (e) {
       busy(false);
-      const t = e && e.type === 'peer-unavailable' ? 'Room ' + code + ' tidak ditemukan. Cek lagi kodenya.'
-        : e && e.message === 'timeout' ? 'Tidak ada jawaban dari room ' + code + '. Pastikan host masih membuka lobby.'
+      const t = e && e.type === 'peer-unavailable' ? 'Room ' + code + ' tidak ditemukan. Cek lagi kodenya, atau host sudah menutup room.'
+        : e && e.message === 'nohost' ? 'Host room ' + code + ' tidak menjawab. Minta host membuka lagi halaman game (jangan ditinggal ke aplikasi lain), lalu tekan Gabung lagi.'
+        : e && e.message === 'ice' ? 'Kamu dan host tidak bisa tersambung langsung: jaringan salah satu dari kalian memblokirnya (sering terjadi di data seluler atau Wi-Fi kantor/sekolah). Coba pakai Wi-Fi yang sama, atau ganti jaringan.'
+        : e && e.message === 'timeout' ? 'Tidak bisa terhubung ke server room. Cek koneksi internet lalu coba lagi.'
         : e && e.message === 'lib' ? 'Gagal memuat modul online. Cek koneksi internet.' : 'Gagal bergabung. Coba lagi.';
       msg(t, true); net.leave();
     }
@@ -528,6 +530,7 @@ window.CityRace = function (api) {
     });
     net.on('end', () => { if (phase === 'done') showResult(); });
     net.on('hostLeft', () => { if (mode === 'online') { $('raceHud').hidden = false; backToMenu('Host menutup room.'); } });
+    net.on('status', (t) => { if (!lobby.hidden) msg(t); });
     net.on('error', (t) => { if (!lobby.hidden) msg(t, true); else center('⚠️ ' + t, 2500, 'warn'); });
   }
 

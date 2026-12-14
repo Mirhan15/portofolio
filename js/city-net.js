@@ -10,6 +10,12 @@ window.RaceNet = function () {
   const PREFIX = 'kota-mirhan-circuit-v1-';
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const MAX = 6;
+  // STUN finds each player's public address. Players behind strict networks (some mobile data,
+  // office / school Wi-Fi) also need a TURN relay: add one here, e.g. from a free Metered.ca account:
+  //   { urls: 'turn:YOUR-APP.metered.live:80', username: '…', credential: '…' }
+  const TURN = [];
+  const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }].concat(TURN, window.MIRHAN_TURN || []);
+  const OPTS = { debug: 0, config: { iceServers: ICE } };
   let peer = null, isHost = false, code = '', myId = '', hostConn = null, racing = false, gen = 0;
   const conns = new Map();          // host only: peer id → connection
   let players = [];                 // [{ id, name, veh: { id, color }, slot, host }]
@@ -38,13 +44,15 @@ window.RaceNet = function () {
     if (t === 'browser-incompatible') return 'Browser ini belum mendukung main online.';
     if (e && e.message === 'lib') return 'Gagal memuat modul online. Cek koneksi internet.';
     if (e && e.message === 'timeout') return 'Waktu habis saat menghubungkan. Coba lagi.';
+    if (e && e.message === 'nohost') return 'Host tidak menjawab.';
+    if (e && e.message === 'ice') return 'Jaringan memblokir koneksi langsung.';
     return 'Koneksi bermasalah (' + (t || (e && e.message) || 'tidak diketahui') + ').';
   };
 
   function openPeer(id) {
     return new Promise((res, rej) => {
       let opened = false;
-      const p = id ? new window.Peer(id, { debug: 0 }) : new window.Peer({ debug: 0 });
+      const p = id ? new window.Peer(id, OPTS) : new window.Peer(OPTS);
       const to = setTimeout(() => { if (!opened) { p.destroy(); rej(new Error('timeout')); } }, 15000);
       p.on('open', () => { opened = true; clearTimeout(to); res(p); });
       p.on('error', (e) => {
@@ -126,12 +134,40 @@ window.RaceNet = function () {
     const p = await openPeer(null);
     if (my !== gen) { p.destroy(); return; }
     peer = p; isHost = false; myId = p.id;
-    await new Promise((res, rej) => {
+    let fatal = null, iceSeen = false;
+    p.on('error', (e) => { if (e && e.type === 'peer-unavailable') fatal = e; });
+    const TRIES = 4;
+    for (let k = 1; ; k++) {
+      if (my !== gen) return;
+      try { await attempt(p, name, veh, k); return; }
+      catch (e) {
+        if (my !== gen) return;
+        if (fatal) throw fatal;
+        if (e.message === 'ice') iceSeen = true;
+        if (k >= TRIES) throw new Error(iceSeen ? 'ice' : 'nohost');
+        emit('status', 'Belum tersambung, mencoba lagi (' + (k + 1) + '/' + TRIES + ')…');
+      }
+    }
+  }
+  function attempt(p, name, veh, k) {
+    return new Promise((res, rej) => {
       const c = p.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      let ok = false;
-      const to = setTimeout(() => { if (!ok) rej(new Error('timeout')); }, 12000);
-      p.on('error', (e) => { if (!ok) { clearTimeout(to); rej(e); } });
-      c.on('open', () => { ok = true; clearTimeout(to); hostConn = c; c.send({ t: 'hello', name, veh }); res(); });
+      let ok = false, done = false;
+      const fail = (why) => { if (ok || done) return; done = true; clearTimeout(to); try { c.close(); } catch (e) { /* ignore */ } rej(new Error(why)); };
+      // no answer at all → the host page is closed or asleep; an answer but no route → the network blocks it
+      const to = setTimeout(() => {
+        const pc = c.peerConnection, st = pc && pc.iceConnectionState;
+        fail(st === 'failed' || st === 'checking' || st === 'disconnected' ? 'ice' : 'nohost');
+      }, 6000 + k * 2500);
+      const watch = setInterval(() => {
+        const pc = c.peerConnection; if (!pc) return;
+        clearInterval(watch);
+        pc.addEventListener('iceconnectionstatechange', () => { if (pc.iceConnectionState === 'failed') fail('ice'); });
+      }, 100);
+      setTimeout(() => clearInterval(watch), 20000);
+      c.on('error', () => fail('nohost'));
+      p.on('error', (e) => { if (e && e.type === 'peer-unavailable') fail('nohost'); });
+      c.on('open', () => { if (done) { c.close(); return; } ok = true; clearTimeout(to); clearInterval(watch); hostConn = c; c.send({ t: 'hello', name, veh }); res(); });
       c.on('data', (d) => {
         if (!d || typeof d !== 'object') return;
         if (d.t === 'lobby') { players = d.players || []; racing = !!d.racing; emit('lobby', players, code); }
@@ -145,6 +181,11 @@ window.RaceNet = function () {
       c.on('close', () => { if (hostConn === c) { hostConn = null; emit('hostLeft'); leave(); } });
     });
   }
+  // a phone puts the page to sleep when you switch apps (e.g. to share the link): reconnect on return
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !peer || peer.destroyed) return;
+    if (peer.disconnected) try { peer.reconnect(); } catch (e) { /* ignore */ }
+  });
 
   /* ───── both ───── */
   function sendState(s) {

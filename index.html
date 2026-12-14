@@ -128,11 +128,34 @@
 <div class="race-center" id="raceCenter" hidden aria-live="polite"></div>
 <div class="race-lobby" id="raceLobby" hidden>
   <div class="rl-card" role="dialog" aria-modal="true" aria-labelledby="rlTitle">
-    <h3 id="rlTitle">🏁 Mirhan Circuit</h3>
-    <div id="rlMenu">
-      <p class="rl-sub">Balapan 3 lap. Lawan AI, atau ajak teman main online pakai kode room.</p>
-      <label class="rl-name" for="rlName">Nama kamu</label>
+    <h3 id="rlTitle">🏁 Balapan</h3>
+    <div id="rlRoomTop" hidden>
+      <p class="rl-sub">Kode room</p>
+      <div class="rl-code" id="rlCodeBig">----</div>
+      <button type="button" class="btn-game alt wide" id="rlShare"><i class="fa-solid fa-share-nodes"></i> Bagikan link undangan</button>
+    </div>
+    <div id="rlNameBox">
+      <label class="rl-label" for="rlName">Nama kamu</label>
       <input id="rlName" class="rl-input" maxlength="16" autocomplete="nickname" placeholder="mis. Budi" />
+    </div>
+    <div class="rl-sec">
+      <span class="rl-label">Sirkuit <small id="rlTrackNote"></small></span>
+      <div class="rl-tracks" id="rlTracks" role="listbox" aria-label="Pilih sirkuit"></div>
+    </div>
+    <div class="rl-sec">
+      <span class="rl-label">Kendaraan kamu</span>
+      <div class="rl-veh">
+        <span class="rl-veh-ico" id="rlVehIco">🚗</span>
+        <div class="rl-veh-txt"><b id="rlVehName">Sedan</b><small id="rlVehStat"></small></div>
+        <i class="rl-swatch" id="rlVehCol"></i>
+        <button type="button" class="btn-game alt" id="rlVehBtn"><i class="fa-solid fa-repeat"></i> Ganti</button>
+      </div>
+      <div class="rl-vpick" id="rlVPick" hidden>
+        <div class="rl-vgrid" id="rlVGrid"></div>
+        <div class="rl-vcols" id="rlVCols"></div>
+      </div>
+    </div>
+    <div id="rlMenu">
       <button type="button" class="btn-game wide" id="rlAI"><i class="fa-solid fa-robot"></i> Balap vs AI</button>
       <div class="rl-or"><span>atau main bareng teman (2–6 orang)</span></div>
       <button type="button" class="btn-game alt wide" id="rlHost"><i class="fa-solid fa-users"></i> Buat Room Online</button>
@@ -142,9 +165,6 @@
       </div>
     </div>
     <div id="rlRoom" hidden>
-      <p class="rl-sub">Kode room</p>
-      <div class="rl-code" id="rlCodeBig">----</div>
-      <button type="button" class="btn-game alt wide" id="rlShare"><i class="fa-solid fa-share-nodes"></i> Bagikan link undangan</button>
       <ul class="rl-players" id="rlPlayers"></ul>
       <p class="rl-wait" id="rlWait"></p>
       <div class="btn-row">

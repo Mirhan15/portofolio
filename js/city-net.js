@@ -16,7 +16,7 @@ window.RaceNet = function () {
   const TURN = [];
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }].concat(TURN, window.MIRHAN_TURN || []);
   const OPTS = { debug: 0, config: { iceServers: ICE } };
-  let peer = null, isHost = false, code = '', myId = '', hostConn = null, racing = false, gen = 0;
+  let peer = null, isHost = false, code = '', myId = '', hostConn = null, racing = false, gen = 0, track = '';
   const conns = new Map();          // host only: peer id → connection
   let players = [];                 // [{ id, name, veh: { id, color }, slot, host }]
   const handlers = {};
@@ -64,9 +64,9 @@ window.RaceNet = function () {
   }
 
   /* ───── host ───── */
-  const lobbyMsg = () => ({ t: 'lobby', code, racing, players });
+  const lobbyMsg = () => ({ t: 'lobby', code, racing, players, track });
   function sendAll(msg, except) { for (const [id, c] of conns) if (id !== except && c.open) c.send(msg); }
-  function shareLobby() { sendAll(lobbyMsg()); emit('lobby', players, code); }
+  function shareLobby() { sendAll(lobbyMsg()); emit('lobby', players, code, track); }
   function drop(id) {
     if (!conns.has(id)) return;
     conns.delete(id);
@@ -170,8 +170,8 @@ window.RaceNet = function () {
       c.on('open', () => { if (done) { c.close(); return; } ok = true; clearTimeout(to); clearInterval(watch); hostConn = c; c.send({ t: 'hello', name, veh }); res(); });
       c.on('data', (d) => {
         if (!d || typeof d !== 'object') return;
-        if (d.t === 'lobby') { players = d.players || []; racing = !!d.racing; emit('lobby', players, code); }
-        else if (d.t === 'start') { players = d.players || players; racing = true; emit('start', players); }
+        if (d.t === 'lobby') { players = d.players || []; racing = !!d.racing; track = clean(d.track, 12); emit('lobby', players, code, track); }
+        else if (d.t === 'start') { players = d.players || players; racing = true; if (d.track) track = clean(d.track, 12); emit('start', players, track); }
         else if (d.t === 's') emit('state', d);
         else if (d.t === 'fin') emit('fin', d);
         else if (d.t === 'left') emit('left', d.id);
@@ -203,9 +203,10 @@ window.RaceNet = function () {
   function startRace() {
     if (!isHost) return;
     racing = true;
-    sendAll({ t: 'start', players });
-    emit('start', players);
+    sendAll({ t: 'start', players, track });
+    emit('start', players, track);
   }
+  function setTrack(id) { if (!isHost) return; track = clean(id, 12); shareLobby(); }
   function endRace() { if (!isHost) return; racing = false; sendAll({ t: 'end' }); shareLobby(); }
   async function leave() {
     gen++;
@@ -213,13 +214,13 @@ window.RaceNet = function () {
     for (const c of conns.values()) try { c.close(); } catch (e) { /* ignore */ }
     conns.clear();
     if (peer) { const p = peer; peer = null; try { p.destroy(); } catch (e) { /* ignore */ } }
-    players = []; isHost = false; code = ''; myId = ''; racing = false;
+    players = []; isHost = false; code = ''; myId = ''; racing = false; track = '';
   }
   window.addEventListener('pagehide', () => { leave(); });
 
   return {
-    on, host, join, leave, sendState, sendFin, setVehicle, startRace, endRace, cleanCode,
+    on, host, join, leave, sendState, sendFin, setVehicle, setTrack, startRace, endRace, cleanCode,
     get active() { return !!peer; }, get isHost() { return isHost; }, get code() { return code; },
-    get myId() { return myId; }, get players() { return players; }, MAX
+    get myId() { return myId; }, get track() { return track; }, get players() { return players; }, MAX
   };
 };

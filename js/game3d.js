@@ -2214,7 +2214,8 @@ const api = {
   speed(v) { sceneV = v; $('speedVal').textContent = Math.round(Math.abs(v) / 4.5); },
   present, orbit, V, CAT, makeSky, styleVehicle, sizeOf,
   get envTex() { return envTex; }, get roomEnv() { return roomEnv; }, get quality() { return quality; },
-  playerVehicle() { return { entry: CAT[playerChoice.id], color: playerChoice.color }; }
+  playerVehicle() { return { entry: CAT[playerChoice.id], color: playerChoice.color }; },
+  setPlayerVehicle
 };
 let interiorExt = null, raceExt = null;
 try { interiorExt = window.CityInteriors ? window.CityInteriors(api) : null; } catch (e) { console.error('interiors', e); }

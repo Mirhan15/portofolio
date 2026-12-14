@@ -1,1011 +1,465 @@
-﻿<!DOCTYPE html>
-<html lang="id" data-theme="light">
+<!DOCTYPE html>
+<html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="preload" as="image" href="assets/images/hero-photo.jpg" />
-  <meta name="description" content="Portfolio pribadi - Fullstack Developer spesialis Laravel, Flutter, PHP, dan PostgreSQL." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Portfolio pribadi - Fullstack Developer spesialis Laravel, Flutter, PHP, dan PostgreSQL. Jelajahi portofolio dengan berkendara keliling kota." />
   <title>Mirhan Maulana — Fullstack Developer</title>
   <link rel="icon" type="image/png" href="assets/images/MirhanLog.png" />
-
-  <!-- Bootstrap 5 -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
-  <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Custom CSS -->
-  <link rel="stylesheet" href="css/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+  <link rel="stylesheet" href="css/game.css" />
   <link rel="stylesheet" href="css/agent.css" />
   <link rel="stylesheet" href="css/certificates.css" />
 </head>
 <body>
 
-<!-- Fixed photo background -->
-<div class="site-bg" aria-hidden="true">
-  <div class="site-bg-sky"></div>
-  <div class="site-bg-photo"></div>
-  <div class="site-bg-cloud cloud-1"></div>
-  <div class="site-bg-cloud cloud-2"></div>
+<!-- ═══════════ GAME WORLD ═══════════ -->
+<canvas id="world" aria-label="Peta kota portofolio Mirhan Maulana. Gunakan tombol Peta untuk memilih gedung."></canvas>
+<div id="fade" aria-hidden="true"></div>
+
+<!-- ═══════════ HUD ═══════════ -->
+<header class="hud-top">
+  <div class="hud-brand">
+    <img src="assets/images/MirhanLog.png" alt="" />
+    <div>
+      <strong>Mirhan Maulana</strong>
+      <span class="hud-typed">&gt;&nbsp;<span id="typedText"></span><span class="typed-cursor">_</span></span>
+    </div>
+  </div>
+  <nav class="hud-actions" aria-label="Menu">
+    <button type="button" class="hud-btn scene-only exit" id="btnExitScene" title="Keluar (Esc)"><i class="fa-solid fa-door-open"></i><span>Keluar</span></button>
+    <button type="button" class="hud-btn scene-only interior-only" id="btnList" title="Lihat daftar lengkap (M)"><i class="fa-solid fa-list"></i><span>Daftar</span></button>
+    <button type="button" class="hud-btn ghost" id="btnFoot" title="Turun / naik kendaraan (F)"><i class="fa-solid fa-person-walking"></i><span>Turun</span></button>
+    <button type="button" class="hud-btn" id="btnGarage" title="Pilih kendaraan (G)"><i class="fa-solid fa-car-side"></i><span>Garasi</span></button>
+    <button type="button" class="hud-btn" id="btnMap"><i class="fa-solid fa-map-location-dot"></i><span>Peta</span></button>
+    <button type="button" class="hud-btn ghost" id="btnView" title="Ganti sudut kamera (C)"><i class="fa-solid fa-video"></i><span>Kamera</span></button>
+    <a class="hud-btn" href="assets/CV_MIRHAN_MAULANA.pdf" download><i class="fa-solid fa-file-arrow-down"></i><span>CV</span></a>
+    <a class="hud-btn ghost" href="classic.html" title="Tampilan biasa (tanpa game)"><i class="fa-solid fa-table-columns"></i><span>Klasik</span></a>
+  </nav>
+</header>
+
+<div class="hud-minimap" title="Klik untuk membuka peta">
+  <canvas id="minimap" width="220" height="152"></canvas>
 </div>
 
-<!-- ════════════════════════════════════════
-     LOADER
-════════════════════════════════════════ -->
-<div id="loader">
-  <div class="loader-inner">
-    <div class="loader-logo"><span>&lt;</span>Mirhan Maulana <span>/&gt;</span></div>
-    <div class="loader-bar"><div class="loader-progress"></div></div>
+<div class="hud-side">
+  <button type="button" class="hud-round" id="btnSound" title="Matikan suara" aria-pressed="true"><i class="fa-solid fa-volume-high"></i></button>
+  <button type="button" class="hud-round" id="btnTime" title="Jadikan malam (N)"><i class="fa-solid fa-moon"></i></button>
+</div>
+
+<aside class="tour" id="tour" aria-label="Tur singkat" hidden>
+  <div class="tour-head">
+    <b><i class="fa-solid fa-route"></i> Tur Singkat</b>
+    <span class="tour-count" id="tourCount">0/4</span>
+    <button type="button" class="tour-x" id="tourMin" title="Kecilkan / besarkan"><i class="fa-solid fa-chevron-up"></i></button>
+    <button type="button" class="tour-x" id="tourClose" title="Tutup tur"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+  <div class="tour-body" id="tourBody"></div>
+</aside>
+
+<div class="hud-speed" aria-hidden="true"><b id="speedVal">0</b><small>km/h</small></div>
+
+<div class="hud-prompt" id="prompt" hidden>
+  <span class="prompt-icon" id="promptIcon">🏠</span>
+  <div><strong id="promptName">Rumah</strong><small id="promptSub">About Me</small></div>
+  <button type="button" class="prompt-btn" id="promptBtn">Masuk <kbd>E</kbd></button>
+</div>
+
+<div class="hud-hint" id="hint">
+  <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> jalan</span>
+  <span><kbd>Spasi</kbd> rem</span>
+  <span><kbd>E</kbd> masuk</span>
+  <span><kbd>F</kbd> jalan kaki</span>
+  <span><kbd>H</kbd> klakson</span>
+  <span><kbd>N</kbd> malam</span>
+  <span><kbd>M</kbd> peta</span>
+  <span><kbd>G</kbd> garasi</span>
+  <span>Seret: kamera</span>
+</div>
+
+<div class="joy" id="joy" aria-hidden="true"><div class="joy-knob" id="joyKnob"></div></div>
+
+<!-- ═══════════ INTRO ═══════════ -->
+<div class="intro" id="intro">
+  <div class="intro-card">
+    <img src="assets/images/MirhanLog.png" alt="Mirhan Maulana" class="intro-logo" />
+    <span class="chip"><i class="fa-solid fa-circle"></i> Available for hire</span>
+    <h1>Mirhan Maulana.</h1>
+    <p class="intro-role">Fullstack Developer · Jakarta</p>
+    <p>Selamat datang di <b>Kota Mirhan</b>! Kendarai mobil atau jalan kaki keliling kota, lalu masuk ke setiap gedung untuk melihat portofolio saya. Ikuti <b>tur singkat ±2 menit</b> untuk melihat yang paling penting.</p>
+    <ul class="intro-legend">
+      <li><span>🏠</span>Rumah: About</li>
+      <li><span>🏢</span>Kantor: Experience</li>
+      <li><span>🏆</span>Gedung Sertifikat</li>
+      <li><span>📚</span>Perpustakaan: Projects</li>
+      <li><span>🔧</span>Bengkel: Skills</li>
+      <li><span>🛍️</span>Toko: Services</li>
+      <li><span>🐙</span>Menara GitHub</li>
+      <li><span>📮</span>Kantor Pos: Contact</li>
+      <li><span>☕</span>Kafe: Kesan &amp; Pesan</li>
+      <li><span>📺</span>Videotron: pesan pengunjung</li>
+    </ul>
+    <div class="intro-actions">
+      <button type="button" class="btn-game" id="btnStart" disabled><i class="fa-solid fa-circle-notch fa-spin"></i> Membangun kota 3D…</button>
+      <button type="button" class="btn-game alt" id="btnPickCar"><i class="fa-solid fa-warehouse"></i> Pilih Kendaraan Dulu</button>
+      <button type="button" class="btn-game alt" id="btnStartMap"><i class="fa-solid fa-map"></i> Langsung Pilih Gedung</button>
+      <a class="btn-game classic" href="classic.html"><i class="fa-solid fa-table-columns"></i> Lihat Versi Klasik (tanpa game)</a>
+    </div>
+    <p class="intro-foot">Buru-buru atau HP-nya lambat? Versi klasik berisi semua info yang sama.</p>
   </div>
 </div>
 
-<!-- ════════════════════════════════════════
-     NAVBAR
-════════════════════════════════════════ -->
-<nav class="navbar navbar-expand-lg" id="mainNav">
-  <div class="container">
-    <a class="navbar-brand" href="#hero">
-      <img src="assets/images/MirhanLog.png" alt="Mirhan Maulana" class="navbar-logo" />
-    </a>
-
-    <div class="d-flex align-items-center gap-3 order-lg-3">
-      <button class="navbar-toggler" type="button" aria-label="Toggle navigation" title="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-    </div>
-
-    <div class="collapse navbar-collapse order-lg-2" id="navbarNav">
-      <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
-        <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
-        <li class="nav-item"><a class="nav-link" href="#services">Services</a></li>
-        <li class="nav-item"><a class="nav-link" href="#skills">Skills</a></li>
-        <li class="nav-item"><a class="nav-link" href="#portfolio">Portfolio</a></li>
-        <li class="nav-item"><a class="nav-link" href="#experience">Experience</a></li>
-        <li class="nav-item"><a class="nav-link" href="#certificates">Sertifikat</a></li>
-        <li class="nav-item"><a class="nav-link" href="#github">GitHub</a></li>
-        <li class="nav-item"><a class="nav-link" href="#messages">Pesan</a></li>
-        <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
-      </ul>
+<!-- ═══════════ RACE HUD ═══════════ -->
+<div class="race-hud" id="raceHud" hidden>
+  <div><small>Posisi</small><b id="rhPos">1/4</b></div>
+  <div><small>Lap</small><b id="rhLap">1/3</b></div>
+  <div><small>Waktu</small><b id="rhTime">0:00.00</b></div>
+  <div><small>Lap ini</small><b id="rhLapTime">--:--.--</b></div>
+  <div><small>Rekor</small><b id="rhBest">--:--.--</b></div>
+</div>
+<div class="race-center" id="raceCenter" hidden aria-live="polite"></div>
+<div class="race-result" id="raceResult" hidden>
+  <div class="rr-card" role="dialog" aria-modal="true" aria-label="Hasil balapan">
+    <div id="rrBody"></div>
+    <div class="btn-row">
+      <button type="button" class="btn-game" id="rrAgain"><i class="fa-solid fa-rotate-right"></i> Balap lagi</button>
+      <button type="button" class="btn-game alt" id="rrExit"><i class="fa-solid fa-city"></i> Kembali ke kota</button>
     </div>
   </div>
-</nav>
+</div>
 
-<!-- ════════════════════════════════════════
-     HERO
-════════════════════════════════════════ -->
-<section id="hero">
-  <div class="hero-bg">
-    <div class="hero-grid"></div>
-    <div class="hero-glow-1"></div>
-    <div class="hero-glow-2"></div>
-  </div>
-  <div class="container">
-    <div class="row align-items-center">
-      <div class="col-lg-7 hero-content">
-        <div class="hero-badge">
-          <span class="badge-dot"></span>
-          Available for hire
-        </div>
-        <h1 class="hero-name">
-          <span class="first">Mirhan</span><br>
-          <span class="last">Maulana.</span>
-        </h1>
-        <p class="hero-role">
-          &gt;&nbsp;<span id="typedText"></span><span class="typed-cursor">_</span>
-        </p>
-        <p class="hero-desc">
-          Membangun website dan sistem digital yang scalable, clean, modern, dan memiliki performa tinggi. Berpengalaman dalam pengembangan Fullstack menggunakan Laravel, Node.js, PHP, dan ekosistem web modern.
-        </p>
-        <div class="hero-cta d-flex flex-wrap gap-3">
-          <a href="#contact" class="btn-primary-custom">
-            <i class="fa-solid fa-paper-plane"></i> Hire Me
-          </a>
-          <a href="assets/CV_MIRHAN_MAULANA.pdf" download class="btn-outline-custom">
-            <i class="fa-solid fa-download"></i> Download CV
-          </a>
-        </div>
-        <div class="hero-stats">
-          <div class="stat-item">
-            <span class="stat-num" data-target="3" data-suffix="+">0+</span>
-            <span class="stat-label">Years Exp</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-num" data-target="25" data-suffix="+">0+</span>
-            <span class="stat-label">Projects Done</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-num" data-target="12" data-suffix="+">0+</span>
-            <span class="stat-label">Happy Clients</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-num" data-target="7" data-suffix="">0</span>
-            <span class="stat-label">Tech Stack</span>
-          </div>
-        </div>
-      </div>
-      <div class="col-lg-5 hero-visual">
-        <!-- Code window preview -->
-        <div class="code-window">
-          <div class="code-header">
-            <div class="code-dot red"></div>
-            <div class="code-dot yellow"></div>
-            <div class="code-dot green"></div>
-            <div class="code-title"><i class="fa-brands fa-laravel me-1 icon-laravel"></i> DeveloperProfile.php</div>
-          </div>
-          <div class="code-body">
-            <div class="code-line"><span class="ln">1</span><span class="kw">class </span><span class="fn">DeveloperProfile</span><span class="punc"> {</span></div>
-            <div class="code-line"><span class="ln">2</span></div>
-            <div class="code-line"><span class="ln">3</span>&nbsp;&nbsp;<span class="kw">public </span><span class="prop">$name</span><span class="punc"> = </span><span class="str">'Mirhan Maulana'</span><span class="punc">;</span></div>
-            <div class="code-line"><span class="ln">4</span>&nbsp;&nbsp;<span class="kw">public </span><span class="prop">$role</span><span class="punc"> = </span><span class="str">'Fullstack Dev'</span><span class="punc">;</span></div>
-            <div class="code-line"><span class="ln">5</span>&nbsp;&nbsp;<span class="kw">public </span><span class="prop">$stack</span><span class="punc"> = [</span></div>
-            <div class="code-line"><span class="ln">7</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="str">'PHP'</span><span class="punc">,</span> <span class="str">'Node.js'</span><span class="punc">,</span></div>
-            <div class="code-line"><span class="ln">8</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="str">'React'</span><span class="punc">,</span> <span class="str">'vue'</span><span class="punc">,</span></div>
-            <div class="code-line"><span class="ln">9</span>&nbsp;&nbsp;<span class="punc">];</span></div>
-            <div class="code-line"><span class="ln">10</span></div>
-            <div class="code-line"><span class="ln">11</span>&nbsp;&nbsp;<span class="kw">public function </span><span class="fn">hire</span><span class="punc">(): </span><span class="fn">Response</span></div>
-            <div class="code-line"><span class="ln">12</span>&nbsp;&nbsp;<span class="punc">{</span></div>
-            <div class="code-line"><span class="ln">13</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">// Let's build something great!</span></div>
-            <div class="code-line"><span class="ln">14</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">return </span><span class="fn">response</span><span class="punc">(</span><span class="str">'Ready 🚀'</span><span class="punc">);</span><span class="code-cursor"></span></div>
-            <div class="code-line"><span class="ln">15</span>&nbsp;&nbsp;<span class="punc">}</span></div>
-            <div class="code-line"><span class="ln">16</span><span class="punc">}</span></div>
-          </div>
-        </div>
-      </div>
+<!-- ═══════════ EXHIBIT DETAIL (inside buildings) ═══════════ -->
+<div class="exhibit" id="exhibit" hidden>
+  <div class="ex-card" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+    <button type="button" class="x-btn ex-close" id="exClose" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+    <div class="ex-media" id="exMedia"></div>
+    <div class="ex-info">
+      <span class="room-label" id="exKicker"></span>
+      <h3 id="exTitle"></h3>
+      <p class="ex-meta" id="exMeta"></p>
+      <div class="ex-text" id="exText"></div>
+      <div class="btn-row" id="exActions"></div>
     </div>
   </div>
-</section>
+</div>
 
-<!-- ════════════════════════════════════════
-     ABOUT
-════════════════════════════════════════ -->
-<section id="about">
-  <div class="container">
-    <div class="row align-items-center g-5">
-      <div class="col-lg-5 text-center text-lg-start reveal">
-        <div class="about-image-wrap d-inline-block">
-          <div class="about-avatar-wrap">
-            <div class="about-avatar-ring">
-              <div class="about-avatar-inner">
-                <span class="about-avatar-initials">MM</span>
-                <div class="about-avatar-orbit">
-          <span class="orbit-dot orbit-dot-1"><i class="fa-brands fa-laravel"></i></span>
-                  <span class="orbit-dot orbit-dot-2"><i class="fa-brands fa-php"></i></span>
-                  <span class="orbit-dot orbit-dot-3"><i class="fa-solid fa-mobile-screen-button"></i></span>
-                  <span class="orbit-dot orbit-dot-4"><i class="fa-solid fa-database"></i></span>
-                </div>
-              </div>
-            </div>
-            <div class="about-avatar-glow"></div>
-          </div>
-
+<!-- ═══════════ GARAGE (choose a vehicle) ═══════════ -->
+<div class="garage" id="garage" hidden>
+  <div class="garage-card" role="dialog" aria-modal="true" aria-labelledby="garageTitle">
+    <div class="travel-head">
+      <h2 id="garageTitle"><i class="fa-solid fa-warehouse"></i> Garasi</h2>
+      <button type="button" class="x-btn" id="garageClose" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="garage-body">
+      <div class="garage-list" id="garageList" role="listbox" aria-label="Daftar kendaraan"></div>
+      <div class="garage-view">
+        <canvas id="garageCanvas" aria-label="Pratinjau kendaraan (seret untuk memutar)"></canvas>
+        <div class="garage-info">
+          <h3 id="gName"></h3>
+          <p id="gDesc"></p>
+          <div class="g-stats" id="gStats"></div>
+          <div class="g-colors" id="gColors" aria-label="Warna"></div>
+          <button type="button" class="btn-game" id="gUse"><i class="fa-solid fa-key"></i> Pakai kendaraan ini</button>
         </div>
       </div>
-      <div class="col-lg-7 about-text reveal" data-delay="150">
-        <span class="section-label">// about me</span>
-        <h2 class="section-title">Passionate Developer,<br><span class="text-accent">Digital Problem Solver.</span></h2>
-        <p class="mb-4 about-para">
-          Halo! Saya <strong class="text-primary-strong">Mirhan Maulana</strong>, seorang Fullstack Developer yang berfokus pada pengembangan dan pembuatan sistem digital dari nol hingga siap digunakan. Saya memiliki pengalaman dalam membangun berbagai jenis website dan aplikasi berbasis web yang modern, fungsional, responsif, dan sesuai dengan kebutuhan bisnis maupun perusahaan.
-        </p>
-        <p class="mb-4 about-para">
-          Saya menguasai berbagai teknologi dalam pengembangan aplikasi, mulai dari Laravel, Node.js, Express.js, PHP, JavaScript, hingga pengelolaan database seperti PostgreSQL dan MySQL. Saya juga terbiasa membangun frontend interaktif, REST API, dashboard admin, sistem manajemen data, website corporate, hingga aplikasi web custom dengan struktur yang rapi dan scalable.
-        </p>
-        <p class="mb-4 about-para">
-          Bagi saya, pengembangan sistem bukan hanya tentang membuat aplikasi berjalan, tetapi juga tentang menciptakan solusi digital yang efisien, mudah dikembangkan, aman, dan nyaman digunakan dalam jangka panjang.
-        </p>
-        <div class="mb-4">
-          <span class="about-tag"><i class="fa-solid fa-graduation-cap me-1"></i>D3 Manajemen Informatika, A.Md.Kom</span>
-          <span class="about-tag"><i class="fa-solid fa-map-marker-alt me-1"></i>Jakarta, Indonesia</span>
-          <span class="about-tag"><i class="fa-solid fa-language me-1"></i>ID / EN</span>
-          <span class="about-tag"><i class="fa-solid fa-briefcase me-1"></i>Freelance Available</span>
-          <span class="about-tag"><i class="fa-solid fa-code me-1"></i>Clean Code Advocate</span>
-        </div>
-        <div class="d-flex gap-3 flex-wrap">
-          <a href="#contact" class="btn-primary-custom">
-            <i class="fa-solid fa-envelope"></i> Let's Talk
-          </a>
-          <a href="#portfolio" class="btn-outline-custom">
-            <i class="fa-solid fa-folder-open"></i> My Work
-          </a>
-        </div>
-      </div>
+    </div>
+    <div class="garage-foot">
+      <label for="gfxSel"><i class="fa-solid fa-display"></i> Grafis</label>
+      <select id="gfxSel">
+        <option value="high">Tinggi (paling realistis)</option>
+        <option value="medium" selected>Sedang (otomatis)</option>
+        <option value="low">Rendah (HP lama)</option>
+      </select>
+      <span class="g-tip">Tip: seret layar untuk memutar kamera, scroll / cubit untuk zoom.</span>
     </div>
   </div>
-</section>
+</div>
 
-<!-- ════════════════════════════════════════
-     SERVICES
-════════════════════════════════════════ -->
-<section id="services">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// what i do</span>
-      <h2 class="section-title">Services</h2>
-      <p class="section-subtitle mx-auto">Jasa pengembangan aplikasi web yang saya tawarkan, dari frontend hingga backend.</p>
+<!-- ═══════════ FAST TRAVEL MAP ═══════════ -->
+<div class="travel" id="travel" hidden>
+  <div class="travel-card" role="dialog" aria-modal="true" aria-labelledby="travelTitle">
+    <div class="travel-head">
+      <h2 id="travelTitle"><i class="fa-solid fa-map-location-dot"></i> Peta Kota</h2>
+      <button type="button" class="x-btn" data-close-travel aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
     </div>
-
-    <div class="row g-4">
-
-      <!-- Web Development -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="0">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#2563eb,#3b82f6)">
-            <i class="fa-solid fa-globe"></i>
-          </div>
-          <h3 class="service-title">Web Development</h3>
-          <p class="service-desc">Membangun website modern, responsif, dan SEO-friendly. Mulai dari landing page, company profile, hingga web app yang kompleks.</p>
-          <ul class="service-list">
-            <li>Landing Page & Company Profile</li>
-            <li>Web App Custom</li>
-            <li>Responsive & Mobile-First</li>
-            <li>SEO Optimization</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Sistem Development -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="80">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#7c3aed,#a78bfa)">
-            <i class="fa-solid fa-gears"></i>
-          </div>
-          <h3 class="service-title">Sistem Development</h3>
-          <p class="service-desc">Pengembangan sistem informasi dan manajemen bisnis yang scalable, aman, dan mudah digunakan sesuai kebutuhan perusahaan.</p>
-          <ul class="service-list">
-            <li>Sistem Informasi Manajemen</li>
-            <li>Sistem Inventaris & Stok</li>
-            <li>Sistem Absensi & HR</li>
-            <li>Sistem Point of Sale (POS)</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- REST API Development -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="160">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#0284c7,#38bdf8)">
-            <i class="fa-solid fa-plug"></i>
-          </div>
-          <h3 class="service-title">REST API Development</h3>
-          <p class="service-desc">Membangun REST API yang clean, terstruktur, dan terdokumentasi dengan baik untuk kebutuhan integrasi antar sistem atau mobile app.</p>
-          <ul class="service-list">
-            <li>RESTful API Design</li>
-            <li>JWT Authentication</li>
-            <li>API Documentation (Swagger)</li>
-            <li>Third-party Integration</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Admin Dashboard -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="240">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#059669,#34d399)">
-            <i class="fa-solid fa-chart-line"></i>
-          </div>
-          <h3 class="service-title">Admin Dashboard</h3>
-          <p class="service-desc">Membangun panel admin yang intuitif dengan visualisasi data, manajemen user, role & permission, serta laporan yang lengkap.</p>
-          <ul class="service-list">
-            <li>Dashboard Analitik & Chart</li>
-            <li>Role & Permission Management</li>
-            <li>Export Excel / PDF</li>
-            <li>Notifikasi Real-time</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- UI Integration -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="320">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#db2777,#f472b6)">
-            <i class="fa-solid fa-paintbrush"></i>
-          </div>
-          <h3 class="service-title">UI Integration</h3>
-          <p class="service-desc">Mengintegrasikan desain UI/UX dari Figma atau template ke dalam kode yang bersih, pixel-perfect, dan interaktif.</p>
-          <ul class="service-list">
-            <li>Figma to Code</li>
-            <li>Template Integration</li>
-            <li>CSS Animation & Interaction</li>
-            <li>Cross-browser Compatible</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Database Design -->
-      <div class="col-md-6 col-lg-4 reveal" data-delay="400">
-        <div class="service-card">
-          <div class="service-icon" style="background:linear-gradient(135deg,#d97706,#fbbf24)">
-            <i class="fa-solid fa-database"></i>
-          </div>
-          <h3 class="service-title">Database Design</h3>
-          <p class="service-desc">Merancang struktur database yang efisien, ternormalisasi, dan optimal untuk performa query tinggi pada skala besar.</p>
-          <ul class="service-list">
-            <li>ERD & Schema Design</li>
-            <li>Query Optimization</li>
-            <li>MySQL & PostgreSQL</li>
-            <li>Migration & Seeding</li>
-          </ul>
-        </div>
-      </div>
-
-    </div>
+    <p>Pilih gedung untuk langsung ke sana.</p>
+    <div class="travel-grid" id="travelGrid"></div>
   </div>
-</section>
+</div>
 
-<!-- ════════════════════════════════════════
-     SKILLS
-════════════════════════════════════════ -->
-<section id="skills">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// tech stack</span>
-      <h2 class="section-title">Skills &amp; Technologies</h2>
-      <p class="section-subtitle mx-auto">Teknologi yang saya kuasai untuk membangun produk digital berkualitas tinggi.</p>
+<!-- ═══════════ ROOM (INTERIOR) ═══════════ -->
+<div class="room" id="room" hidden>
+  <div class="room-card" role="dialog" aria-modal="true" aria-labelledby="roomTitle">
+    <div class="room-head" id="roomHead">
+      <span class="room-emoji" id="roomEmoji">🏠</span>
+      <div>
+        <span class="room-label" id="roomLabel">// about me</span>
+        <h2 id="roomTitle">Rumah</h2>
+      </div>
+      <button type="button" class="exit-btn" id="roomClose"><i class="fa-solid fa-car-side"></i> Keluar <kbd>Esc</kbd></button>
     </div>
-    <div class="row g-4">
+    <div class="room-body" id="roomBody">
 
-      <!-- Laravel -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="0">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-laravel icon-laravel"></i></div>
-          <div class="skill-name">Laravel</div>
-          <div class="skill-desc">MVC, Eloquent ORM, REST API, Middleware, Queue</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="90"></div></div>
-          <span class="skill-level">Expert · 90%</span>
-        </div>
-      </div>
-
-      <!-- Node.js -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="80">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-node-js icon-nodejs"></i></div>
-          <div class="skill-name">Node.js</div>
-          <div class="skill-desc">Express, REST API, NPM, async/await</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="78"></div></div>
-          <span class="skill-level">Advanced · 78%</span>
-        </div>
-      </div>
-
-      <!-- PHP -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="160">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-php icon-php"></i></div>
-          <div class="skill-name">PHP</div>
-          <div class="skill-desc">PHP 8.x, OOP, Composer, PSR Standards</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="92"></div></div>
-          <span class="skill-level">Expert · 92%</span>
-        </div>
-      </div>
-
-      <!-- PostgreSQL -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="240">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-solid fa-database icon-pgsql"></i></div>
-          <div class="skill-name">PostgreSQL</div>
-          <div class="skill-desc">Query optimization, indexing, stored procedures</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="82"></div></div>
-          <span class="skill-level">Advanced · 82%</span>
-        </div>
-      </div>
-
-      <!-- MySQL -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="320">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-solid fa-server icon-mysql"></i></div>
-          <div class="skill-name">MySQL</div>
-          <div class="skill-desc">Relational DB, normalization, migrations</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="88"></div></div>
-          <span class="skill-level">Expert · 88%</span>
-        </div>
-      </div>
-
-      <!-- Bootstrap -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="400">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-bootstrap icon-bootstrap"></i></div>
-          <div class="skill-name">Bootstrap</div>
-          <div class="skill-desc">Responsive UI, custom themes, components</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="95"></div></div>
-          <span class="skill-level">Expert · 95%</span>
-        </div>
-      </div>
-
-      <!-- Vue.js -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="480">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-vuejs icon-vue"></i></div>
-          <div class="skill-name">Vue.js</div>
-          <div class="skill-desc">Vue 3, Composition API, Pinia, Vite</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="80"></div></div>
-          <span class="skill-level">Advanced · 80%</span>
-        </div>
-      </div>
-
-      <!-- React -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="560">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-react icon-react"></i></div>
-          <div class="skill-name">React</div>
-          <div class="skill-desc">Hooks, Redux, React Router, Next.js</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="75"></div></div>
-          <span class="skill-level">Proficient · 75%</span>
-        </div>
-      </div>
-
-      <!-- Angular -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="640">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-angular icon-angular"></i></div>
-          <div class="skill-name">Angular</div>
-          <div class="skill-desc">TypeScript, RxJS, Angular CLI, Services</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="70"></div></div>
-          <span class="skill-level">Proficient · 70%</span>
-        </div>
-      </div>
-
-      <!-- CodeIgniter -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="720">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-solid fa-fire icon-ci"></i></div>
-          <div class="skill-name">CodeIgniter</div>
-          <div class="skill-desc">CI 4, MVC, Query Builder, REST API</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="85"></div></div>
-          <span class="skill-level">Advanced · 85%</span>
-        </div>
-      </div>
-
-      <!-- Golang -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="800">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-golang icon-golang"></i></div>
-          <div class="skill-name">Golang</div>
-          <div class="skill-desc">Gin, Goroutine, REST API, Microservices</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="70"></div></div>
-          <span class="skill-level">Proficient · 70%</span>
-        </div>
-      </div>
-
-      <!-- TypeScript -->
-      <div class="col-6 col-md-4 col-lg-3 reveal" data-delay="880">
-        <div class="skill-card">
-          <div class="skill-icon"><i class="fa-brands fa-js icon-ts"></i></div>
-          <div class="skill-name">TypeScript</div>
-          <div class="skill-desc">Types, Interfaces, Generics, Decorators</div>
-          <div class="skill-bar-wrap"><div class="skill-bar" data-level="78"></div></div>
-          <span class="skill-level">Advanced · 78%</span>
-        </div>
-      </div>
-
-    </div>
-  </div>
-</section>
-
-<!-- ════════════════════════════════════════
-     PORTFOLIO
-════════════════════════════════════════ -->
-<section id="portfolio">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// projects</span>
-      <h2 class="section-title">Portfolio &amp; Projects</h2>
-      <p class="section-subtitle mx-auto">Koleksi proyek terpilih yang pernah saya kerjakan, dari web hingga mobile.</p>
-    </div>
-
-    <!-- Filter Buttons -->
-    <div class="filter-btns justify-content-center reveal">
-      <button class="filter-btn active" data-filter="all">All</button>
-      <button class="filter-btn" data-filter="web">Web</button>
-      <button class="filter-btn" data-filter="backend">Backend</button>
-    </div>
-
-    <div class="row g-4">
-
-      <!-- Project 1: Corporate Website -->
-      <div class="col-md-6 col-lg-4 project-item reveal" data-cat="web" data-delay="0">
-        <div class="project-card h-100">
-          <div class="project-img-placeholder project-img-corporate">
-            <i class="fa-solid fa-building project-icon"></i>
-            <div class="project-overlay">
-              <a href="#" class="overlay-btn" title="Live Demo"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-              <a href="#" class="overlay-btn" title="Source Code"><i class="fa-brands fa-github"></i></a>
-            </div>
-          </div>
-          <div class="project-body">
-            <span class="project-cat">Web · Laravel</span>
-            <h3 class="project-title">Website Corporate Laravel</h3>
-            <p class="project-desc">Website profil perusahaan dengan CMS custom, manajemen konten dinamis, multi-bahasa, dan halaman landing yang SEO-friendly.</p>
-            <div class="project-tags">
-              <span class="project-tag">Laravel</span>
-              <span class="project-tag">MySQL</span>
-              <span class="project-tag">Bootstrap</span>
-              <span class="project-tag">Blade</span>
+      <!-- ── ABOUT ── -->
+      <section class="room-sec" data-room="about">
+        <div class="about-hero">
+          <img src="assets/images/hero-photo.jpg" alt="Mirhan Maulana" class="about-photo" />
+          <div>
+            <span class="chip"><i class="fa-solid fa-circle"></i> Available for hire</span>
+            <h3 class="big-name">Mirhan Maulana.</h3>
+            <p class="lead">Membangun website dan sistem digital yang scalable, clean, modern, dan memiliki performa tinggi. Berpengalaman dalam pengembangan Fullstack menggunakan Laravel, Node.js, PHP, dan ekosistem web modern.</p>
+            <div class="btn-row">
+              <button type="button" class="btn-game" data-goto="contact"><i class="fa-solid fa-paper-plane"></i> Hire Me</button>
+              <a class="btn-game alt" href="assets/CV_MIRHAN_MAULANA.pdf" download><i class="fa-solid fa-download"></i> Download CV</a>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Project 2: Admin Dashboard -->
-      <div class="col-md-6 col-lg-4 project-item reveal" data-cat="web" data-delay="80">
-        <div class="project-card h-100">
-          <div class="project-img-placeholder project-img-dashboard">
-            <i class="fa-solid fa-chart-line project-icon"></i>
-            <div class="project-overlay">
-              <a href="#" class="overlay-btn" title="Live Demo"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-              <a href="#" class="overlay-btn" title="Source Code"><i class="fa-brands fa-github"></i></a>
+        <div class="stats">
+          <div class="stat"><b class="stat-num" data-target="3" data-suffix="+">0+</b><span>Years Exp</span></div>
+          <div class="stat"><b class="stat-num" data-target="25" data-suffix="+">0+</b><span>Projects Done</span></div>
+          <div class="stat"><b class="stat-num" data-target="12" data-suffix="+">0+</b><span>Happy Clients</span></div>
+          <div class="stat"><b class="stat-num" data-target="7" data-suffix="">0</b><span>Tech Stack</span></div>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <h4 class="sub-title">Passionate Developer, Digital Problem Solver.</h4>
+            <p>Halo! Saya <strong>Mirhan Maulana</strong>, seorang Fullstack Developer yang berfokus pada pengembangan dan pembuatan sistem digital dari nol hingga siap digunakan. Saya memiliki pengalaman dalam membangun berbagai jenis website dan aplikasi berbasis web yang modern, fungsional, responsif, dan sesuai dengan kebutuhan bisnis maupun perusahaan.</p>
+            <p>Saya menguasai berbagai teknologi dalam pengembangan aplikasi, mulai dari Laravel, Node.js, Express.js, PHP, JavaScript, hingga pengelolaan database seperti PostgreSQL dan MySQL. Saya juga terbiasa membangun frontend interaktif, REST API, dashboard admin, sistem manajemen data, website corporate, hingga aplikasi web custom dengan struktur yang rapi dan scalable.</p>
+            <p>Bagi saya, pengembangan sistem bukan hanya tentang membuat aplikasi berjalan, tetapi juga tentang menciptakan solusi digital yang efisien, mudah dikembangkan, aman, dan nyaman digunakan dalam jangka panjang.</p>
+            <div class="tags">
+              <span><i class="fa-solid fa-graduation-cap"></i> D3 Manajemen Informatika, A.Md.Kom</span>
+              <span><i class="fa-solid fa-location-dot"></i> Jakarta, Indonesia</span>
+              <span><i class="fa-solid fa-language"></i> ID / EN</span>
+              <span><i class="fa-solid fa-briefcase"></i> Freelance Available</span>
+              <span><i class="fa-solid fa-code"></i> Clean Code Advocate</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-game" data-goto="contact"><i class="fa-solid fa-comments"></i> Let's Talk</button>
+              <button type="button" class="btn-game alt" data-goto="portfolio"><i class="fa-solid fa-folder-open"></i> My Work</button>
             </div>
           </div>
-          <div class="project-body">
-            <span class="project-cat">Web · Dashboard</span>
-            <h3 class="project-title">Admin Dashboard</h3>
-            <p class="project-desc">Dashboard analitik dengan chart real-time, manajemen user, role & permission, notifikasi, dan export laporan ke Excel/PDF.</p>
-            <div class="project-tags">
-              <span class="project-tag">Laravel</span>
-              <span class="project-tag">PostgreSQL</span>
-              <span class="project-tag">Alpine.js</span>
-              <span class="project-tag">Chart.js</span>
-            </div>
+          <div class="code-window">
+            <div class="code-bar"><i></i><i></i><i></i><span>DeveloperProfile.php</span></div>
+<pre><code><span class="k">class</span> <span class="c">DeveloperProfile</span> {
+
+  <span class="k">public</span> <span class="v">$name</span>  = <span class="s">'Mirhan Maulana'</span>;
+  <span class="k">public</span> <span class="v">$role</span>  = <span class="s">'Fullstack Dev'</span>;
+  <span class="k">public</span> <span class="v">$stack</span> = [
+    <span class="s">'PHP'</span>, <span class="s">'Node.js'</span>,
+    <span class="s">'React'</span>, <span class="s">'vue'</span>,
+  ];
+
+  <span class="k">public function</span> <span class="f">hire</span>(): Response
+  {
+    <span class="m">// Let's build something great!</span>
+    <span class="k">return</span> <span class="f">response</span>(<span class="s">'Ready 🚀'</span>);
+  }
+}</code></pre>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Project 3: Sistem CRUD -->
-      <div class="col-md-6 col-lg-4 project-item reveal" data-cat="backend" data-delay="160">
-        <div class="project-card h-100">
-          <div class="project-img-placeholder project-img-crud">
-            <i class="fa-solid fa-database project-icon"></i>
-            <div class="project-overlay">
-              <a href="#" class="overlay-btn" title="Live Demo"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-              <a href="#" class="overlay-btn" title="Source Code"><i class="fa-brands fa-github"></i></a>
-            </div>
-          </div>
-          <div class="project-body">
-            <span class="project-cat">Backend · API</span>
-            <h3 class="project-title">Sistem CRUD Inventaris</h3>
-            <p class="project-desc">Sistem manajemen inventaris dengan REST API Laravel, autentikasi JWT, filter dinamis, dan dokumentasi Swagger lengkap.</p>
-            <div class="project-tags">
-              <span class="project-tag">Laravel</span>
-              <span class="project-tag">REST API</span>
-              <span class="project-tag">JWT</span>
-              <span class="project-tag">Swagger</span>
-            </div>
-          </div>
+      <!-- ── SERVICES ── -->
+      <section class="room-sec" data-room="services">
+        <p class="room-intro">Jasa pengembangan aplikasi web yang saya tawarkan, dari frontend hingga backend.</p>
+        <div class="card-grid">
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-globe"></i></div><h4>Web Development</h4><p>Membangun website modern, responsif, dan SEO-friendly. Mulai dari landing page, company profile, hingga web app yang kompleks.</p><ul><li>Landing Page &amp; Company Profile</li><li>Web App Custom</li><li>Responsive &amp; Mobile-First</li><li>SEO Optimization</li></ul></article>
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-gears"></i></div><h4>Sistem Development</h4><p>Pengembangan sistem informasi dan manajemen bisnis yang scalable, aman, dan mudah digunakan sesuai kebutuhan perusahaan.</p><ul><li>Sistem Informasi Manajemen</li><li>Sistem Inventaris &amp; Stok</li><li>Sistem Absensi &amp; HR</li><li>Sistem Point of Sale (POS)</li></ul></article>
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-plug"></i></div><h4>REST API Development</h4><p>Membangun REST API yang clean, terstruktur, dan terdokumentasi dengan baik untuk kebutuhan integrasi antar sistem atau mobile app.</p><ul><li>RESTful API Design</li><li>JWT Authentication</li><li>API Documentation (Swagger)</li><li>Third-party Integration</li></ul></article>
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-chart-line"></i></div><h4>Admin Dashboard</h4><p>Membangun panel admin yang intuitif dengan visualisasi data, manajemen user, role &amp; permission, serta laporan yang lengkap.</p><ul><li>Dashboard Analitik &amp; Chart</li><li>Role &amp; Permission Management</li><li>Export Excel / PDF</li><li>Notifikasi Real-time</li></ul></article>
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-paintbrush"></i></div><h4>UI Integration</h4><p>Mengintegrasikan desain UI/UX dari Figma atau template ke dalam kode yang bersih, pixel-perfect, dan interaktif.</p><ul><li>Figma to Code</li><li>Template Integration</li><li>CSS Animation &amp; Interaction</li><li>Cross-browser Compatible</li></ul></article>
+          <article class="g-card"><div class="g-icon"><i class="fa-solid fa-database"></i></div><h4>Database Design</h4><p>Merancang struktur database yang efisien, ternormalisasi, dan optimal untuk performa query tinggi pada skala besar.</p><ul><li>ERD &amp; Schema Design</li><li>Query Optimization</li><li>MySQL &amp; PostgreSQL</li><li>Migration &amp; Seeding</li></ul></article>
         </div>
-      </div>
+      </section>
 
-      <!-- Project 5: Blog Management -->
-      <div class="col-md-6 col-lg-4 project-item reveal" data-cat="web" data-delay="80">
-        <div class="project-card h-100">
-          <div class="project-img-placeholder project-img-blog">
-            <i class="fa-solid fa-pen-nib project-icon"></i>
-            <div class="project-overlay">
-              <a href="#" class="overlay-btn" title="Live Demo"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-              <a href="#" class="overlay-btn" title="Source Code"><i class="fa-brands fa-github"></i></a>
-            </div>
-          </div>
-          <div class="project-body">
-            <span class="project-cat">Web · CMS</span>
-            <h3 class="project-title">Blog Management System</h3>
-            <p class="project-desc">Platform blogging dengan editor rich-text, manajemen kategori, komentar, SEO meta, RSS feed, dan panel admin yang intuitif.</p>
-            <div class="project-tags">
-              <span class="project-tag">Laravel</span>
-              <span class="project-tag">MySQL</span>
-              <span class="project-tag">TinyMCE</span>
-              <span class="project-tag">Bootstrap</span>
-            </div>
-          </div>
+      <!-- ── SKILLS ── -->
+      <section class="room-sec" data-room="skills">
+        <p class="room-intro">Teknologi yang saya kuasai untuk membangun produk digital berkualitas tinggi.</p>
+        <div class="skill-grid">
+          <div class="skill"><i class="fa-brands fa-laravel"></i><div><h4>Laravel</h4><p>MVC, Eloquent ORM, REST API, Middleware, Queue</p><div class="bar"><span style="--w:90%"></span></div><small>Expert · 90%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-node-js"></i><div><h4>Node.js</h4><p>Express, REST API, NPM, async/await</p><div class="bar"><span style="--w:78%"></span></div><small>Advanced · 78%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-php"></i><div><h4>PHP</h4><p>PHP 8.x, OOP, Composer, PSR Standards</p><div class="bar"><span style="--w:92%"></span></div><small>Expert · 92%</small></div></div>
+          <div class="skill"><i class="fa-solid fa-database"></i><div><h4>PostgreSQL</h4><p>Query optimization, indexing, stored procedures</p><div class="bar"><span style="--w:82%"></span></div><small>Advanced · 82%</small></div></div>
+          <div class="skill"><i class="fa-solid fa-server"></i><div><h4>MySQL</h4><p>Relational DB, normalization, migrations</p><div class="bar"><span style="--w:88%"></span></div><small>Expert · 88%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-bootstrap"></i><div><h4>Bootstrap</h4><p>Responsive UI, custom themes, components</p><div class="bar"><span style="--w:95%"></span></div><small>Expert · 95%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-vuejs"></i><div><h4>Vue.js</h4><p>Vue 3, Composition API, Pinia, Vite</p><div class="bar"><span style="--w:80%"></span></div><small>Advanced · 80%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-react"></i><div><h4>React</h4><p>Hooks, Redux, React Router, Next.js</p><div class="bar"><span style="--w:75%"></span></div><small>Proficient · 75%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-angular"></i><div><h4>Angular</h4><p>TypeScript, RxJS, Angular CLI, Services</p><div class="bar"><span style="--w:70%"></span></div><small>Proficient · 70%</small></div></div>
+          <div class="skill"><i class="fa-solid fa-fire"></i><div><h4>CodeIgniter</h4><p>CI 4, MVC, Query Builder, REST API</p><div class="bar"><span style="--w:85%"></span></div><small>Advanced · 85%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-golang"></i><div><h4>Golang</h4><p>Gin, Goroutine, REST API, Microservices</p><div class="bar"><span style="--w:70%"></span></div><small>Proficient · 70%</small></div></div>
+          <div class="skill"><i class="fa-brands fa-js"></i><div><h4>TypeScript</h4><p>Types, Interfaces, Generics, Decorators</p><div class="bar"><span style="--w:78%"></span></div><small>Advanced · 78%</small></div></div>
         </div>
-      </div>
+      </section>
 
-      <!-- Project 6: Dynamic Menu -->
-      <div class="col-md-6 col-lg-4 project-item reveal" data-cat="backend" data-delay="160">
-        <div class="project-card h-100">
-          <div class="project-img-placeholder project-img-menu">
-            <i class="fa-solid fa-sitemap project-icon"></i>
-            <div class="project-overlay">
-              <a href="#" class="overlay-btn" title="Live Demo"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-              <a href="#" class="overlay-btn" title="Source Code"><i class="fa-brands fa-github"></i></a>
-            </div>
-          </div>
-          <div class="project-body">
-            <span class="project-cat">Backend · Laravel</span>
-            <h3 class="project-title">Dynamic Menu Laravel</h3>
-            <p class="project-desc">Sistem navigasi hierarkis yang dapat dikonfigurasi dari admin panel dengan permission-based access dan nested menu tak terbatas.</p>
-            <div class="project-tags">
-              <span class="project-tag">Laravel</span>
-              <span class="project-tag">Spatie</span>
-              <span class="project-tag">PostgreSQL</span>
-              <span class="project-tag">RBAC</span>
-            </div>
-          </div>
+      <!-- ── PORTFOLIO ── -->
+      <section class="room-sec" data-room="portfolio">
+        <p class="room-intro">Koleksi proyek terpilih yang pernah saya kerjakan, dari web hingga mobile.</p>
+        <div class="filters">
+          <button type="button" class="filter-btn proj-filter active" data-filter="all">All</button>
+          <button type="button" class="filter-btn proj-filter" data-filter="web">Web</button>
+          <button type="button" class="filter-btn proj-filter" data-filter="backend">Backend</button>
         </div>
-      </div>
-
-    </div><!-- /row -->
-  </div>
-</section>
-
-<!-- ════════════════════════════════════════
-     EXPERIENCE
-════════════════════════════════════════ -->
-<section id="experience">
-  <div class="container">
-    <div class="row g-5 align-items-start">
-      <div class="col-lg-4 reveal">
-        <span class="section-label">// career path</span>
-        <h2 class="section-title">Work<br>Experience</h2>
-        <p class="section-subtitle">Perjalanan profesional yang membentuk keahlian dan pola pikir saya sebagai developer.</p>
-        <div class="exp-stats-card">
-          <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="exp-stat-icon exp-stat-icon-blue">
-              <i class="fa-solid fa-trophy"></i>
-            </div>
-            <div>
-              <div class="exp-stat-num">3+ Years</div>
-              <div class="exp-stat-label">Professional Experience</div>
-            </div>
-          </div>
-          <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="exp-stat-icon exp-stat-icon-green">
-              <i class="fa-solid fa-circle-check"></i>
-            </div>
-            <div>
-              <div class="exp-stat-num">25+ Projects</div>
-              <div class="exp-stat-label">Successfully Delivered</div>
-            </div>
-          </div>
-          <div class="d-flex align-items-center gap-3">
-            <div class="exp-stat-icon exp-stat-icon-yellow">
-              <i class="fa-solid fa-star"></i>
-            </div>
-            <div>
-              <div class="exp-stat-num">5-Star Reviews</div>
-              <div class="exp-stat-label">From satisfied clients</div>
-            </div>
-          </div>
+        <div class="shelf">
+          <article class="book" data-category="web" style="--c:#2563eb"><div class="book-spine"><i class="fa-solid fa-building"></i></div><div class="book-body"><span class="book-cat">Web · Laravel</span><h4>Website Corporate Laravel</h4><p>Website profil perusahaan dengan CMS custom, manajemen konten dinamis, multi-bahasa, dan halaman landing yang SEO-friendly.</p><div class="mini-tags"><span>Laravel</span><span>MySQL</span><span>Bootstrap</span><span>Blade</span></div></div></article>
+          <article class="book" data-category="web" style="--c:#7c3aed"><div class="book-spine"><i class="fa-solid fa-chart-line"></i></div><div class="book-body"><span class="book-cat">Web · Dashboard</span><h4>Admin Dashboard</h4><p>Dashboard analitik dengan chart real-time, manajemen user, role &amp; permission, notifikasi, dan export laporan ke Excel/PDF.</p><div class="mini-tags"><span>Laravel</span><span>PostgreSQL</span><span>Alpine.js</span><span>Chart.js</span></div></div></article>
+          <article class="book" data-category="backend" style="--c:#059669"><div class="book-spine"><i class="fa-solid fa-database"></i></div><div class="book-body"><span class="book-cat">Backend · API</span><h4>Sistem CRUD Inventaris</h4><p>Sistem manajemen inventaris dengan REST API Laravel, autentikasi JWT, filter dinamis, dan dokumentasi Swagger lengkap.</p><div class="mini-tags"><span>Laravel</span><span>REST API</span><span>JWT</span><span>Swagger</span></div></div></article>
+          <article class="book" data-category="web" style="--c:#db2777"><div class="book-spine"><i class="fa-solid fa-pen-nib"></i></div><div class="book-body"><span class="book-cat">Web · CMS</span><h4>Blog Management System</h4><p>Platform blogging dengan editor rich-text, manajemen kategori, komentar, SEO meta, RSS feed, dan panel admin yang intuitif.</p><div class="mini-tags"><span>Laravel</span><span>MySQL</span><span>TinyMCE</span><span>Bootstrap</span></div></div></article>
+          <article class="book" data-category="backend" style="--c:#ea580c"><div class="book-spine"><i class="fa-solid fa-sitemap"></i></div><div class="book-body"><span class="book-cat">Backend · Laravel</span><h4>Dynamic Menu Laravel</h4><p>Sistem navigasi hierarkis yang dapat dikonfigurasi dari admin panel dengan permission-based access dan nested menu tak terbatas.</p><div class="mini-tags"><span>Laravel</span><span>Spatie</span><span>PostgreSQL</span><span>RBAC</span></div></div></article>
         </div>
-      </div>
+      </section>
 
-      <div class="col-lg-8 reveal" data-delay="150">
-        <div class="timeline">
-
-          <!-- Current Job -->
-          <div class="timeline-item">
-            <div class="timeline-dot"></div>
-            <div class="timeline-card">
-              <div class="exp-period">
-                <i class="fa-regular fa-calendar"></i>
-                2025 — Present
-                <span class="exp-status">● Current</span>
-              </div>
-              <div class="exp-role">Staff Programmer</div>
-              <div class="exp-company">PT. BGR Logistik Indonesia · Jakarta</div>
-              <p class="exp-desc">Bertanggung jawab dalam pengembangan dan pemeliharaan sistem internal berbasis web dan mobile. Mengembangkan fitur-fitur baru untuk mendukung operasional logistik dan integrasi data antar divisi. Melakukan debugging, optimalisasi performa aplikasi, serta implementasi API antar sistem. Bekerja sama dengan tim backend dan frontend dalam pengembangan sistem berbasis React, Laravel, dan PostgreSQL.</p>
-              <div class="exp-skills">
-                <span class="exp-skill">Laravel</span>
-                <span class="exp-skill">React</span>
-                <span class="exp-skill">PostgreSQL</span>
-                <span class="exp-skill">REST API</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Job 2 -->
-          <div class="timeline-item">
-            <div class="timeline-dot"></div>
-            <div class="timeline-card">
-              <div class="exp-period"><i class="fa-regular fa-calendar"></i> 2024 — 2025</div>
-              <div class="exp-role">Staff Administrasi</div>
-              <div class="exp-company">PT. Perusahaan Perdagangan Indonesia · Jakarta</div>
-              <p class="exp-desc">Bertanggung jawab dalam administrasi pembuatan faktur, pembuatan P2B, pengarsipan, dan administrasi lainnya.</p>
-              <div class="exp-skills">
-                <span class="exp-skill">Administrasi</span>
-                <span class="exp-skill">Faktur</span>
-                <span class="exp-skill">Pengarsipan</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Job 3 -->
-          <div class="timeline-item">
-            <div class="timeline-dot"></div>
-            <div class="timeline-card">
-              <div class="exp-period"><i class="fa-regular fa-calendar"></i> 2022</div>
-              <div class="exp-role">Staff Admin — Internship</div>
-              <div class="exp-company">Diskominfo Kab. Garut · Garut</div>
-              <p class="exp-desc">Bertanggung jawab membantu staf admin terhadap segala dokumen, data, serta segala hal administratif yang berkepentingan dengan perusahaan.</p>
-              <div class="exp-skills">
-                <span class="exp-skill">Administrasi</span>
-                <span class="exp-skill">Dokumentasi</span>
-                <span class="exp-skill">Data Entry</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Freelance -->
-          <div class="timeline-item timeline-item-last">
-            <div class="timeline-dot"></div>
-            <div class="timeline-card">
-              <div class="exp-period"><i class="fa-regular fa-calendar"></i> 2022 — Ongoing</div>
-              <div class="exp-role">Freelance Developer</div>
-              <div class="exp-company">Self-Employed · Remote</div>
-              <p class="exp-desc">Mengerjakan berbagai proyek freelance untuk klien lokal. Spesialisasi pada pengembangan sistem informasi, website, dan aplikasi manajemen bisnis.</p>
-              <div class="exp-skills">
-                <span class="exp-skill">Laravel</span>
-                <span class="exp-skill">CodeIgniter</span>
-                <span class="exp-skill">PHP</span>
-                <span class="exp-skill">Vue.js</span>
-              </div>
-            </div>
-          </div>
-
+      <!-- ── EXPERIENCE ── -->
+      <section class="room-sec" data-room="experience">
+        <p class="room-intro">Perjalanan profesional yang membentuk keahlian dan pola pikir saya sebagai developer.</p>
+        <div class="stats three">
+          <div class="stat"><i class="fa-solid fa-trophy"></i><b>3+ Years</b><span>Professional Experience</span></div>
+          <div class="stat"><i class="fa-solid fa-circle-check"></i><b>25+ Projects</b><span>Successfully Delivered</span></div>
+          <div class="stat"><i class="fa-solid fa-star"></i><b>5-Star Reviews</b><span>From satisfied clients</span></div>
         </div>
-      </div>
-    </div>
-  </div>
-</section>
+        <ol class="timeline">
+          <li class="current">
+            <div class="tl-date"><i class="fa-regular fa-calendar"></i> 2025 — Present <span class="now">● Current</span></div>
+            <h4>Staff Programmer</h4>
+            <p class="tl-org">PT. BGR Logistik Indonesia · Jakarta</p>
+            <p>Bertanggung jawab dalam pengembangan dan pemeliharaan sistem internal berbasis web dan mobile. Mengembangkan fitur-fitur baru untuk mendukung operasional logistik dan integrasi data antar divisi. Melakukan debugging, optimalisasi performa aplikasi, serta implementasi API antar sistem. Bekerja sama dengan tim backend dan frontend dalam pengembangan sistem berbasis React, Laravel, dan PostgreSQL.</p>
+            <div class="mini-tags"><span>Laravel</span><span>React</span><span>PostgreSQL</span><span>REST API</span></div>
+          </li>
+          <li>
+            <div class="tl-date"><i class="fa-regular fa-calendar"></i> 2024 — 2025</div>
+            <h4>Staff Administrasi</h4>
+            <p class="tl-org">PT. Perusahaan Perdagangan Indonesia · Jakarta</p>
+            <p>Bertanggung jawab dalam administrasi pembuatan faktur, pembuatan P2B, pengarsipan, dan administrasi lainnya.</p>
+            <div class="mini-tags"><span>Administrasi</span><span>Faktur</span><span>Pengarsipan</span></div>
+          </li>
+          <li>
+            <div class="tl-date"><i class="fa-regular fa-calendar"></i> 2022</div>
+            <h4>Staff Admin — Internship</h4>
+            <p class="tl-org">Diskominfo Kab. Garut · Garut</p>
+            <p>Bertanggung jawab membantu staf admin terhadap segala dokumen, data, serta segala hal administratif yang berkepentingan dengan perusahaan.</p>
+            <div class="mini-tags"><span>Administrasi</span><span>Dokumentasi</span><span>Data Entry</span></div>
+          </li>
+          <li>
+            <div class="tl-date"><i class="fa-regular fa-calendar"></i> 2022 — Ongoing</div>
+            <h4>Freelance Developer</h4>
+            <p class="tl-org">Self-Employed · Remote</p>
+            <p>Mengerjakan berbagai proyek freelance untuk klien lokal. Spesialisasi pada pengembangan sistem informasi, website, dan aplikasi manajemen bisnis.</p>
+            <div class="mini-tags"><span>Laravel</span><span>CodeIgniter</span><span>PHP</span><span>Vue.js</span></div>
+          </li>
+        </ol>
+      </section>
 
-<!-- ════════════════════════════════════════
-     CERTIFICATES
-════════════════════════════════════════ -->
-<section id="certificates">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// certificates</span>
-      <h2 class="section-title">Sertifikat &amp; Penghargaan</h2>
-      <p class="section-subtitle mx-auto"><span id="certCount">21</span> sertifikat kompetensi, pelatihan, seminar, dan kegiatan organisasi. Klik untuk melihat lebih besar.</p>
-    </div>
-
-    <div class="cert-filters">
-      <button class="filter-btn cert-filter active" data-cat="all">Semua</button>
-      <button class="filter-btn cert-filter" data-cat="kompetensi">Kompetensi</button>
-      <button class="filter-btn cert-filter" data-cat="pelatihan">Pelatihan &amp; Seminar</button>
-      <button class="filter-btn cert-filter" data-cat="organisasi">Organisasi &amp; Kegiatan</button>
-    </div>
-
-    <div class="cert-grid" id="certGrid"></div>
-    <div class="cert-more-wrap">
-      <button type="button" id="certMore" class="btn-outline-custom" hidden></button>
-    </div>
-  </div>
-</section>
-
-<!-- ════════════════════════════════════════
-     GITHUB ACTIVITY
-════════════════════════════════════════ -->
-<section id="github">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// coding activity</span>
-      <h2 class="section-title">GitHub Activity</h2>
-    </div>
-
-    <div class="row g-4 justify-content-center">
-
-      <!-- Contribution Graph -->
-      <div class="col-12 reveal" data-delay="0">
-        <div class="github-card">
-          <div class="github-card-header">
-            <i class="fa-brands fa-github"></i>
-            <span>Contribution Graph — Mirhan15</span>
-          </div>
-          <div class="github-graph-wrap">
-            <img src="https://ghchart.rshah.org/3b82f6/Mirhan15" alt="GitHub Contribution Chart" class="github-graph-img" />
-          </div>
+      <!-- ── CERTIFICATES ── -->
+      <section class="room-sec" data-room="certificates">
+        <p class="room-intro"><span id="certCount">21</span> sertifikat kompetensi, pelatihan, seminar, dan kegiatan organisasi. Klik untuk melihat lebih besar.</p>
+        <div class="cert-filters filters">
+          <button type="button" class="filter-btn cert-filter active" data-cat="all">Semua</button>
+          <button type="button" class="filter-btn cert-filter" data-cat="kompetensi">Kompetensi</button>
+          <button type="button" class="filter-btn cert-filter" data-cat="pelatihan">Pelatihan &amp; Seminar</button>
+          <button type="button" class="filter-btn cert-filter" data-cat="organisasi">Organisasi &amp; Kegiatan</button>
         </div>
-      </div>
+        <div class="cert-grid" id="certGrid"></div>
+        <div class="cert-more-wrap">
+          <button type="button" id="certMore" class="btn-game alt" hidden></button>
+        </div>
+      </section>
 
-    </div>
-  </div>
-</section>
+      <!-- ── GITHUB ── -->
+      <section class="room-sec" data-room="github">
+        <div class="gh-card">
+          <div class="gh-head"><i class="fa-brands fa-github"></i> Contribution Graph — Mirhan15</div>
+          <div class="gh-graph"><img src="https://ghchart.rshah.org/3b82f6/Mirhan15" alt="GitHub Contribution Chart" loading="lazy" /></div>
+          <a class="btn-game" href="https://github.com/Mirhan15" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github"></i> Lihat profil GitHub</a>
+        </div>
+      </section>
 
-<!-- ════════════════════════════════════════
-     CONTACT
-════════════════════════════════════════ -->
-<section id="contact">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// get in touch</span>
-      <h2 class="section-title">Let's Work Together</h2>
-      <p class="section-subtitle mx-auto">Punya project menarik? Mari kita diskusikan dan wujudkan bersama!</p>
-    </div>
-
-    <div class="row g-4 mb-5">
-      <div class="col-md-4 reveal" data-delay="0">
-        <a href="https://wa.me/6285224750924" target="_blank" rel="noopener noreferrer" class="contact-card">
-          <div class="contact-icon contact-icon-wa">
-            <i class="fa-brands fa-whatsapp"></i>
-          </div>
-          <div class="contact-label">WhatsApp</div>
-          <div class="contact-value">+62 852-2475-0924</div>
-          <div class="contact-note">Chat langsung, fast response!</div>
-        </a>
-      </div>
-      <div class="col-md-4 reveal" data-delay="100">
-        <a href="mailto:mirhanmaulana15@gmail.com" class="contact-card">
-          <div class="contact-icon contact-icon-email">
-            <i class="fa-solid fa-envelope"></i>
-          </div>
-          <div class="contact-label">Email</div>
-          <div class="contact-value">mirhanmaulana15@gmail.com</div>
-          <div class="contact-note">Respon dalam 24 jam</div>
-        </a>
-      </div>
-      <div class="col-md-4 reveal" data-delay="200">
-        <a href="https://github.com/Mirhan15" target="_blank" rel="noopener noreferrer" class="contact-card">
-          <div class="contact-icon contact-icon-github">
-            <i class="fa-brands fa-github"></i>
-          </div>
-          <div class="contact-label">GitHub</div>
-          <div class="contact-value">@Mirhan15</div>
-          <div class="contact-note">Lihat semua project saya</div>
-        </a>
-      </div>
-    </div>
-
-    <!-- Contact Form -->
-    <div class="row justify-content-center reveal" data-delay="100">
-      <div class="col-lg-8">
-        <div class="contact-form-wrap">
-          <h3 class="contact-form-title">
-            Kirim Pesan <i class="fa-solid fa-paper-plane ms-2 icon-accent"></i>
-          </h3>
-          <p class="contact-form-subtitle">Isi form di bawah dan saya akan segera menghubungi Anda.</p>
-          <form id="contactForm" action="https://formspree.io/f/xqendgyb" method="POST" novalidate>
-            <div class="row g-4">
-              <div class="col-md-6 form-group">
-                <label class="form-label">Nama Lengkap</label>
-                <input type="text" name="nama" class="form-control" placeholder="John Doe" required />
-              </div>
-              <div class="col-md-6 form-group">
-                <label class="form-label">Email</label>
-                <input type="email" name="email" class="form-control" placeholder="john@example.com" required />
-              </div>
-              <div class="col-12 form-group">
-                <label class="form-label">Topik / Subject</label>
-                <input type="text" name="subject" class="form-control" placeholder="Pengembangan Website E-Commerce" />
-              </div>
-              <div class="col-12 form-group">
-                <label class="form-label">Pesan</label>
-                <textarea name="pesan" class="form-control" rows="5" placeholder="Ceritakan project Anda..." required></textarea>
-              </div>
-              <div class="col-12">
-                <button type="submit" class="btn-primary-custom btn-submit w-100 justify-content-center">
-                  <i class="fa-solid fa-paper-plane"></i>&nbsp; Kirim Pesan
-                </button>
-              </div>
+      <!-- ── CONTACT ── -->
+      <section class="room-sec" data-room="contact">
+        <p class="room-intro">Punya project menarik? Mari kita diskusikan dan wujudkan bersama!</p>
+        <div class="two-col">
+          <div class="contact-list">
+            <a href="https://wa.me/6285224750924" target="_blank" rel="noopener noreferrer" class="contact-card"><i class="fa-brands fa-whatsapp"></i><div><h4>WhatsApp</h4><b>+62 852-2475-0924</b><small>Chat langsung, fast response!</small></div></a>
+            <a href="mailto:mirhanmaulana15@gmail.com" class="contact-card"><i class="fa-solid fa-envelope"></i><div><h4>Email</h4><b>mirhanmaulana15@gmail.com</b><small>Respon dalam 24 jam</small></div></a>
+            <a href="https://github.com/Mirhan15" target="_blank" rel="noopener noreferrer" class="contact-card"><i class="fa-brands fa-github"></i><div><h4>GitHub</h4><b>@Mirhan15</b><small>Lihat semua project saya</small></div></a>
+            <div class="socials">
+              <a href="https://github.com/Mirhan15" target="_blank" rel="noopener noreferrer" title="GitHub"><i class="fa-brands fa-github"></i></a>
+              <a href="https://linkedin.com/in/mirhan-maulana" target="_blank" rel="noopener noreferrer" title="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a>
+              <a href="https://wa.me/6285224750924" target="_blank" rel="noopener noreferrer" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+              <a href="mailto:mirhanmaulana15@gmail.com" title="Email"><i class="fa-solid fa-envelope"></i></a>
+              <a href="https://instagram.com/mirhan.maulana" target="_blank" rel="noopener noreferrer" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
             </div>
+          </div>
+          <form id="contactForm" class="g-form" action="https://formspree.io/f/xqendgyb" method="POST">
+            <h4>Kirim Pesan</h4>
+            <p>Isi form di bawah dan saya akan segera menghubungi Anda.</p>
+            <label>Nama Lengkap<input type="text" name="nama" placeholder="John Doe" required /></label>
+            <label>Email<input type="email" name="email" placeholder="john@example.com" required /></label>
+            <label>Topik / Subject<input type="text" name="subject" placeholder="Pengembangan Website E-Commerce" /></label>
+            <label>Pesan<textarea name="pesan" rows="5" placeholder="Ceritakan project Anda..." required></textarea></label>
+            <button type="submit" class="btn-game wide"><i class="fa-solid fa-paper-plane"></i>&nbsp; Kirim Pesan</button>
           </form>
         </div>
-      </div>
-    </div>
+      </section>
 
-  </div>
-</section>
-
-<!-- ════════════════════════════════════════
-     FLYING MESSAGES ZONE
-
-<!-- ════════════════════════════════════════
-     KESAN & PESAN
-════════════════════════════════════════ -->
-<section id="messages">
-  <div class="container">
-    <div class="text-center mb-5 reveal">
-      <span class="section-label">// guestbook</span>
-      <h2 class="section-title">Kesan &amp; Pesan</h2>
-      <p class="section-subtitle mx-auto">Tinggalkan pesan kamu! Akan terbang-terbang di halaman ini. ✨</p>
-    </div>
-
-    <div class="row g-4 align-items-start">
-
-      <!-- Wall full width -->
-      <div class="col-12 reveal" data-delay="0">
-        <div class="msg-wall-wrap">
-          <div class="msg-wall-header-bar">
-            <span class="msg-wall-title"><i class="fa-solid fa-comments me-2"></i>Pesan Terbaru</span>
-            <span class="msg-live-badge"><span class="msg-live-dot"></span>Live</span>
+      <!-- ── GUESTBOOK ── -->
+      <section class="room-sec" data-room="guestbook">
+        <p class="room-intro">Tinggalkan pesan kamu! Pesanmu akan tayang di <b>videotron</b> raksasa Kota Mirhan. 📺✨</p>
+        <div class="two-col">
+          <div class="msg-wall-wrap">
+            <div class="msg-wall-header-bar"><strong>Pesan Terbaru</strong><span class="msg-live-badge"><i class="msg-live-dot"></i> Live</span></div>
+            <div class="msg-wall" id="msgWall"></div>
           </div>
-          <!-- Flying zone di dalam card -->
-          <div id="flyZone" class="msg-fly-zone" aria-hidden="true"></div>
-        </div>
-      </div>
-
-      <!-- Form full width di bawah -->
-      <div class="col-12 reveal" data-delay="100">
-        <div class="msg-form-wrap">
-          <h3 class="msg-form-title"><i class="fa-solid fa-feather-pointed me-2 icon-accent"></i>Tulis Pesanmu</h3>
-          <p class="msg-form-sub">Pesanmu akan muncul terbang di background secara real-time!</p>
-          <form id="msgForm" novalidate onsubmit="return false;">
-            <div class="row g-3 align-items-end">
-              <div class="col-md-3">
-                <label class="form-label" for="msgName">Nama</label>
-                <input type="text" id="msgName" class="form-control" placeholder="Nama kamu..." maxlength="30" autocomplete="off" />
-              </div>
-              <div class="col-md-7">
-                <label class="form-label" for="msgText">Pesan</label>
-                <div class="position-relative">
-                  <input type="text" id="msgText" class="form-control" placeholder="Tulis kesan atau pesanmu..." maxlength="120" autocomplete="off" />
-                  <span class="msg-char-count-inline"><span id="charCount">0</span>/120</span>
-                </div>
-              </div>
-              <div class="col-md-2">
-                <button type="button" id="msgSubmitBtn" class="btn-primary-custom w-100 justify-content-center">
-                  <i class="fa-solid fa-paper-plane"></i> Kirim
-                </button>
-              </div>
-            </div>
+          <form id="msgForm" class="g-form" novalidate onsubmit="return false;">
+            <h4>Tulis Pesanmu</h4>
+            <p>Pesanmu langsung tayang di videotron kota secara real-time!</p>
+            <label>Nama<input type="text" id="msgName" placeholder="Nama kamu..." maxlength="30" autocomplete="off" /></label>
+            <label>Pesan
+              <span class="input-count"><input type="text" id="msgText" placeholder="Tulis kesan atau pesanmu..." maxlength="120" autocomplete="off" /><small><span id="charCount">0</span>/120</small></span>
+            </label>
+            <button type="button" id="msgSubmitBtn" class="btn-game wide"><i class="fa-solid fa-paper-plane"></i> Kirim</button>
           </form>
         </div>
-      </div>
+      </section>
 
     </div>
   </div>
-</section>
+</div>
 
-<!-- ════════════════════════════════════════
-     FOOTER
-════════════════════════════════════════ -->
-<footer>
-  <div class="container">
-    <div class="row align-items-center g-4">
-      <div class="col-lg-4">
-        <div class="footer-brand">
-            <img src="assets/images/logo.png" alt="MM Logo" class="logo-mm">
-        </div>
-        <div class="footer-tagline">Fullstack Developer · Jakarta, Indonesia</div>
-      </div>
-      <div class="col-lg-4 text-lg-center">
-        <div class="d-flex gap-3 justify-content-lg-center flex-wrap">
-          <a href="#about" class="footer-nav-link">About</a>
-          <a href="#services" class="footer-nav-link">Services</a>
-          <a href="#skills" class="footer-nav-link">Skills</a>
-          <a href="#portfolio" class="footer-nav-link">Portfolio</a>
-          <a href="#experience" class="footer-nav-link">Experience</a>
-          <a href="#certificates" class="footer-nav-link">Sertifikat</a>
-          <a href="#github" class="footer-nav-link">GitHub</a>
-          <a href="#messages" class="footer-nav-link">Pesan</a>
-          <a href="#contact" class="footer-nav-link">Contact</a>
-        </div>
-      </div>
-      <div class="col-lg-4 d-flex justify-content-lg-end">
-        <div class="footer-social">
-          <a href="https://github.com/Mirhan15" target="_blank" rel="noopener noreferrer" class="social-btn" title="GitHub"><i class="fa-brands fa-github"></i></a>
-          <a href="https://linkedin.com/in/mirhan-maulana" target="_blank" rel="noopener noreferrer" class="social-btn" title="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a>
-          <a href="https://wa.me/6285224750924" target="_blank" rel="noopener noreferrer" class="social-btn" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
-          <a href="mailto:mirhanmaulana15@gmail.com" class="social-btn" title="Email"><i class="fa-solid fa-envelope"></i></a>
-          <a href="https://instagram.com/mirhan.maulana" target="_blank" rel="noopener noreferrer" class="social-btn" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
-        </div>
-      </div>
-    </div>
-    <hr class="footer-divider" />
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <span class="footer-copy">© 2026 Mirhan Maulana. All rights reserved.</span>
-    </div>
-  </div>
-</footer>
+<noscript><p class="noscript">Game ini butuh JavaScript. <a href="classic.html">Buka tampilan klasik</a>.</p></noscript>
 
-<!-- Back to Top -->
-<button id="backTop" title="Back to top" aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></button>
-
-<!-- Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-<!-- Custom JS -->
-<script src="js/script.js"></script>
 <script src="js/messages.js"></script>
 <script src="js/agent.js"></script>
 <script src="js/certificates.js"></script>
 <script>
-  // Hamburger toggle
-  document.querySelector('.navbar-toggler').addEventListener('click', function() {
-    document.getElementById('navbarNav').classList.toggle('show');
-  });
+  // 2D fallback when WebGL / the 3D engine is unavailable
+  window.__cityFallback = function () {
+    if (window.__cityFallbackDone || window.__cityReady) return;
+    window.__cityFallbackDone = true;
+    ['btnView', 'btnGarage', 'btnPickCar', 'btnFoot', 'btnSound', 'btnTime', 'tour'].forEach(function (id) { var v = document.getElementById(id); if (v) v.hidden = true; });
+    var s = document.createElement('script'); s.src = 'js/game2d.js';
+    s.onload = function () { var b = document.getElementById('btnStart'); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-car-side"></i> Mulai Berkendara'; };
+    document.body.appendChild(s);
+  };
+  (function () {
+    var ok = false;
+    try { var c = document.createElement('canvas'); ok = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) {}
+    if (!ok) window.__cityFallback();
+  })();
+  setTimeout(function () { if (!window.__cityReady) window.__cityFallback(); }, 20000);
 </script>
-<!-- Char counter -->
-<script>
-  const msgText = document.getElementById('msgText');
-  const charCount = document.getElementById('charCount');
-  if (msgText) msgText.addEventListener('input', () => { charCount.textContent = msgText.value.length; });
-</script>
+<script src="js/city-audio.js"></script>
+<script src="js/city-vehicles.js"></script>
+<script src="js/city-interiors.js"></script>
+<script src="js/city-race.js"></script>
+<script src="js/game3d.js"></script>
 </body>
 </html>

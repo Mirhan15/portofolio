@@ -26,6 +26,8 @@
     { img: 'c16', file: 'Sertifikat Paskibra 2017.pdf', title: 'Paskibra Kecamatan Cihurip Angkatan 2017', issuer: 'PHBN Kecamatan Cihurip', date: '17 Agu 2017', cat: 'organisasi', portrait: true }
   ];
 
+  window.CERTS = CERTS;   // shared with the 3D gallery
+
   const grid = document.getElementById('certGrid');
   if (!grid) return;
   const moreBtn = document.getElementById('certMore');

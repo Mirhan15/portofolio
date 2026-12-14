@@ -1,6 +1,6 @@
 /* ============================================================
    KOTA MIRHAN — Mirhan Circuit
-   A 3-lap race against 3 AI cars on a closed track.
+   A 3-lap race against 3 AI cars, or online against friends (city-net.js).
    Units: "px" like the city (S = 0.05 px → 3D units).
    ============================================================ */
 window.CityRace = function (api) {
@@ -188,15 +188,13 @@ window.CityRace = function (api) {
   }
 
   /* ───────── cars ───────── */
-  const COLORS = ['#e11d48', '#2563eb', '#f59e0b', '#16a34a'];
+  const COLORS = ['#e11d48', '#2563eb', '#f59e0b', '#16a34a', '#a855f7', '#0ea5e9'];
   const NAMES = ['Kamu', 'Laravel Bot', 'Node Bot', 'Vue Bot'];
   const AI_ST = { max: 560, acc: 430, turn: 2.5 };
-  const racers = COLORS.map((c, i) => {
-    const mesh = i === 0 ? null : api.V.build('sport', c);
-    if (mesh) scene.add(mesh);
-    return { i, name: NAMES[i], mesh, st: AI_ST, cr: 17, half: 26, x: 0, y: 0, a: 0, v: 0, steer: 0, idx: 0, lap: 0, prog: 0, done: false, finishT: 0, lane: 0, skill: 1, brake: false };
-  });
-  const me = racers[0];
+  const mk = (i, name, col) => ({ i, name, col, mesh: null, st: AI_ST, cr: 17, half: 26, x: 0, y: 0, a: 0, v: 0, steer: 0, idx: 0, lap: 0, prog: 0, done: false, finishT: 0, lane: 0, skill: 1, brake: false });
+  const me = mk(0, NAMES[0], COLORS[0]);
+  const bots = [1, 2, 3].map(i => { const r = mk(i, NAMES[i], COLORS[i]); r.mesh = api.V.build('sport', COLORS[i]); scene.add(r.mesh); return r; });
+  let racers = [me, ...bots];
   let meKey = '';
   function fitPlayer() {                       // use the vehicle chosen in the garage
     const { entry, color } = api.playerVehicle(), key = entry.id + color;
@@ -207,11 +205,66 @@ window.CityRace = function (api) {
     const sz = api.sizeOf(me.mesh); me.cr = Math.max(sz.r, sz.half * 0.65); me.half = sz.half;
   }
   const tagFor = (r) => {
-    const tex = canvasTex(256, 64, (c, w, h) => { c.fillStyle = COLORS[r.i]; rrect(c, 2, 2, w - 4, h - 4, 18); c.fill(); c.fillStyle = '#fff'; c.font = '700 34px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(r.name, w / 2, h / 2 + 2); });
+    if (r.tag) { r.tag.parent && r.tag.parent.remove(r.tag); r.tag.material.map.dispose(); }
+    const tex = canvasTex(256, 64, (c, w, h) => { c.fillStyle = r.col; rrect(c, 2, 2, w - 4, h - 4, 18); c.fill(); c.fillStyle = '#fff'; c.font = '700 30px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(r.name, w / 2, h / 2 + 2); });
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
     sp.scale.set(2, 0.5, 1); sp.position.y = 2.3; r.mesh.add(sp); r.tag = sp;
   };
-  racers.slice(1).forEach(tagFor);
+  bots.forEach(tagFor);
+
+  /* ───────── online room ───────── */
+  const net = window.RaceNet ? window.RaceNet() : null;
+  const NAME_KEY = 'mirhan-name';
+  let mode = 'ai';                              // 'ai' | 'online'
+  const remotes = new Map();                    // peer id → racer
+  let sendT = 0, hostEndT = 0;
+  const myName = () => {
+    let n = ($('rlName') && $('rlName').value.trim()) || localStorage.getItem(NAME_KEY) || '';
+    if (!n) n = 'Pembalap ' + (10 + Math.floor(Math.random() * 90));
+    try { localStorage.setItem(NAME_KEY, n.slice(0, 16)); } catch (e) { /* ignore */ }
+    return n.slice(0, 16);
+  };
+  const myVeh = () => { const { entry, color } = api.playerVehicle(); return { id: entry.id, color }; };
+  function setMode(m) {
+    mode = m;
+    bots.forEach(b => { b.mesh.visible = m === 'ai'; });
+    if (m === 'ai') { for (const r of remotes.values()) scene.remove(r.mesh); remotes.clear(); me.name = NAMES[0]; me.col = COLORS[0]; }
+    racers = m === 'ai' ? [me, ...bots] : [me, ...remotes.values()];
+  }
+  // keep one racer per remote player, rebuilt when their vehicle changes
+  function syncRemotes(players) {
+    const ids = new Set();
+    for (const p of players) {
+      if (p.id === net.myId) { me.name = p.name + ' (kamu)'; me.col = COLORS[p.slot % COLORS.length]; me.slot = p.slot; continue; }
+      ids.add(p.id);
+      const entry = api.CAT[p.veh && p.veh.id] || api.CAT.sedan;
+      const color = /^#[0-9a-f]{6}$/i.test(p.veh && p.veh.color) ? p.veh.color : entry.colors[0];
+      let r = remotes.get(p.id);
+      const vkey = entry.id + color + p.name + p.slot;
+      if (!r) { r = mk(p.slot + 1, p.name, COLORS[p.slot % COLORS.length]); r.remote = true; r.id = p.id; remotes.set(p.id, r); }
+      if (r.vkey !== vkey) {
+        if (r.mesh) scene.remove(r.mesh);
+        r.name = p.name; r.col = COLORS[p.slot % COLORS.length]; r.slot = p.slot; r.st = entry.st;
+        r.mesh = api.V.buildEntry(entry, color); scene.add(r.mesh);
+        const sz = api.sizeOf(r.mesh); r.cr = Math.max(sz.r, sz.half * 0.65); r.half = sz.half;
+        tagFor(r); r.vkey = vkey;
+        if (!r.seen) placeSlot(r, p.slot);
+      }
+    }
+    for (const [id, r] of remotes) if (!ids.has(id)) { scene.remove(r.mesh); remotes.delete(id); }
+    if (mode === 'online') racers = [me, ...remotes.values()];
+  }
+  function slotPos(slot) {
+    const row = Math.floor(slot / 2), side = slot % 2 ? -45 : 45, back = -60 - row * 100;
+    const i = ((Math.round(back / SEG)) + N) % N, p = T[i];
+    return { x: p.x + p.nx * side, y: p.y + p.ny * side, a: Math.atan2(p.ty, p.tx), i, side };
+  }
+  function placeSlot(r, slot) {
+    const s = slotPos(slot);
+    r.x = s.x; r.y = s.y; r.a = s.a; r.v = 0; r.steer = 0; r.idx = s.i; r.prevIdx = s.i;
+    r.lap = s.i > N / 2 ? -1 : 0; r.prog = r.lap * L + T[s.i].s; r.done = false; r.finishT = 0;
+    r.tx = r.x; r.ty = r.y; r.ta = r.a; r.tv = 0; r.trecv = performance.now();
+  }
 
   /* ───────── race state ───────── */
   let phase = 'idle', clock = 0, raceT = 0, lapStart = 0, lastLap = 0, bestLap = 0, wrongT = 0, finished = [], centerTimer = 0;
@@ -221,6 +274,11 @@ window.CityRace = function (api) {
   const fmt = (t) => { if (!(t > 0)) return '--:--.--'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 
   function grid() {
+    if (mode === 'online') {
+      placeSlot(me, me.slot || 0);
+      for (const r of remotes.values()) { placeSlot(r, r.slot); r.seen = false; }
+      return;
+    }
     // 2×2 grid behind the line; player starts at the back right
     const slots = [[-60, 45], [-60, -45], [-150, 45], [-150 - Math.max(0, me.half - 26), -45]];
     const order = [1, 2, 3, 0];   // racer index for each slot (the player starts at the back)
@@ -236,9 +294,9 @@ window.CityRace = function (api) {
 
   function start() {
     grid();
-    phase = 'count'; clock = 0; raceT = 0; lapStart = 0; lastLap = 0; bestLap = 0; finished = []; wrongT = 0; offT = 0;
+    phase = 'count'; clock = 0; raceT = 0; lapStart = 0; lastLap = 0; bestLap = 0; finished = []; wrongT = 0; offT = 0; hostEndT = 0;
     lights.forEach(l => l.material.color.set('#330000'));
-    $('raceResult').hidden = true;
+    $('raceResult').hidden = true; $('raceLobby').hidden = true;
     camInit = false;
     hud();
   }
@@ -304,7 +362,14 @@ window.CityRace = function (api) {
       const A = racers[a], B = racers[b];
       const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy), m = A.cr + B.cr;
       if (d < m && d > 0.01) {
-        const nx = dx / d, ny = dy / d, pen = (m - d) / 2;
+        const nx = dx / d, ny = dy / d;
+        if (A.remote || B.remote) {               // online: only our own car is pushed; each player owns their car
+          const pen = m - d;
+          if (A === me) { me.x -= nx * pen; me.y -= ny * pen; } else if (B === me) { me.x += nx * pen; me.y += ny * pen; }
+          if (A === me || B === me) me.v *= 0.985;
+          continue;
+        }
+        const pen = (m - d) / 2;
         A.x -= nx * pen; A.y -= ny * pen; B.x += nx * pen; B.y += ny * pen;
         const av = Math.cos(A.a) * nx + Math.sin(A.a) * ny, bv = Math.cos(B.a) * nx + Math.sin(B.a) * ny;
         if (av > 0.5 && A.prog < B.prog) { A.v *= 0.97; B.v = Math.min(B.v + 4, 700); }
@@ -330,22 +395,140 @@ window.CityRace = function (api) {
     $('rhBest').textContent = fmt(best());
   }
 
+  const MEDALS = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣'];
+  function showResult() {
+    const rank = ranking(), pos = rank.indexOf(me) + 1;
+    const prev = best(), nb = me.done && (!prev || me.finishT < prev);
+    if (nb) localStorage.setItem(BEST_KEY, me.finishT.toFixed(2));
+    const waiting = mode === 'online' && racers.some(r => !r.done);
+    const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    $('rrBody').innerHTML =
+      `<div class="rr-medal">${MEDALS[pos - 1] || '🏁'}</div><h3>${pos === 1 ? 'Juara 1! Mantap!' : 'Posisi ' + pos}</h3>` +
+      `<p>Waktu total <b>${fmt(me.finishT)}</b> · Lap terbaik <b>${fmt(bestLap)}</b>${nb ? ' · <span class="rr-new">Rekor baru!</span>' : ''}</p>` +
+      (waiting ? '<p class="rr-wait"><i class="fa-solid fa-circle-notch fa-spin"></i> Menunggu pemain lain finis…</p>' : '') +
+      '<ol class="rr-list">' + rank.map(r => `<li class="${r === me ? 'me' : ''}"><i style="background:${r.col}"></i>${esc(r.name)}<span>${r.done ? fmt(r.finishT) : 'balapan…'}</span></li>`).join('') + '</ol>';
+    const again = $('rrAgain');
+    if (mode === 'online' && !net.isHost) { again.disabled = true; again.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Menunggu host…'; }
+    else { again.disabled = mode === 'online' && waiting; again.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Balap lagi'; }
+    if ($('raceResult').hidden) { $('raceResult').hidden = false; (again.disabled ? $('rrExit') : again).focus({ preventScroll: true }); }
+  }
   function finishRace() {
     phase = 'done';
-    // let unfinished AI cars finish by projected time
-    racers.forEach(r => { if (!r.done) { r.done = true; const rem = LAPS * L - r.prog; r.finishT = raceT + Math.max(0.5, rem / Math.max(300, r.v || 400)); } });
-    const rank = ranking();
-    const pos = rank.indexOf(me) + 1;
-    const prev = best(), nb = !prev || me.finishT < prev;
-    if (nb) localStorage.setItem(BEST_KEY, me.finishT.toFixed(2));
-    const medal = ['🥇', '🥈', '🥉', '4️⃣'][pos - 1];
-    $('rrBody').innerHTML =
-      `<div class="rr-medal">${medal}</div><h3>${pos === 1 ? 'Juara 1! Mantap!' : 'Posisi ' + pos}</h3>` +
-      `<p>Waktu total <b>${fmt(me.finishT)}</b> · Lap terbaik <b>${fmt(bestLap)}</b>${nb ? ' · <span class="rr-new">Rekor baru!</span>' : ''}</p>` +
-      '<ol class="rr-list">' + rank.map(r => `<li class="${r === me ? 'me' : ''}"><i style="background:${COLORS[r.i]}"></i>${r.name}<span>${fmt(r.finishT)}</span></li>`).join('') + '</ol>';
-    $('raceResult').hidden = false;
-    $('rrAgain').focus({ preventScroll: true });
+    if (mode === 'ai') {
+      // let unfinished AI cars finish by projected time
+      racers.forEach(r => { if (!r.done) { r.done = true; const rem = LAPS * L - r.prog; r.finishT = raceT + Math.max(0.5, rem / Math.max(300, r.v || 400)); } });
+    } else net.sendFin(me.finishT);
+    showResult();
     hud();
+  }
+
+  /* ───────── lobby UI ───────── */
+  const lobby = $('raceLobby');
+  const VEH_ICON = { sedan: '🚗', sport: '🏎️', hatch: '🚘', suv: '🚙', jeep: '🚙', pickup: '🛻', van: '🚐', taxi: '🚕', police: '🚓', formula: '🏁', moto: '🏍️', scooter: '🛵', bus: '🚌', truck: '🚚' };
+  const msg = (t, bad) => { $('rlMsg').textContent = t || ''; $('rlMsg').classList.toggle('bad', !!bad); };
+  const busy = (on) => ['rlAI', 'rlHost', 'rlJoin'].forEach(id => { $(id).disabled = on; });
+  function showLobby(view) {
+    lobby.hidden = false;
+    $('rlMenu').hidden = view !== 'menu'; $('rlRoom').hidden = view !== 'room';
+    if (view === 'menu') { busy(false); $('rlName').value = localStorage.getItem(NAME_KEY) || ''; }
+  }
+  function renderRoom(players) {
+    if (lobby.hidden && phase !== 'lobby') return;
+    $('rlCodeBig').textContent = net.code;
+    const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    $('rlPlayers').innerHTML = players.slice().sort((a, b) => a.slot - b.slot).map(p => {
+      const e = api.CAT[p.veh && p.veh.id];
+      return `<li><i style="background:${COLORS[p.slot % COLORS.length]}"></i><b>${esc(p.name)}</b>${p.id === net.myId ? '<em>kamu</em>' : ''}${p.host ? '<em class="h">host</em>' : ''}<span>${e ? (VEH_ICON[e.id] || '🚗') + ' ' + esc(e.name) : ''}</span></li>`;
+    }).join('');
+    const n = players.length;
+    if (net.isHost) {
+      $('rlStart').hidden = false; $('rlStart').disabled = n < 2;
+      $('rlWait').textContent = n < 2 ? 'Bagikan kode atau link ke temanmu. Tombol mulai aktif setelah ada yang bergabung.' : n + ' pemain siap. Mulai kapan saja!';
+    } else { $('rlStart').hidden = true; $('rlWait').textContent = 'Menunggu host memulai balapan…'; }
+  }
+  function backToMenu(text) {
+    if (net) net.leave();
+    setMode('ai'); phase = 'lobby'; grid();
+    $('raceResult').hidden = true;
+    showLobby('menu'); msg(text, !!text);
+  }
+  async function hostRoom() {
+    if (!net) return msg('Mode online tidak tersedia.', true);
+    busy(true); msg('Membuat room…');
+    try {
+      fitPlayer();
+      await net.host(myName(), myVeh());
+      setMode('online'); syncRemotes(net.players); grid();
+      showLobby('room'); renderRoom(net.players); msg('');
+    } catch (e) { busy(false); msg(e && e.message === 'lib' ? 'Gagal memuat modul online. Cek koneksi internet.' : 'Gagal membuat room. Coba lagi sebentar.', true); }
+  }
+  async function joinRoom(code) {
+    if (!net) return msg('Mode online tidak tersedia.', true);
+    code = net.cleanCode(code);
+    if (code.length !== 4) { msg('Kode room terdiri dari 4 huruf/angka.', true); $('rlCode').focus(); return; }
+    busy(true); msg('Menghubungkan ke room ' + code + '…');
+    try {
+      fitPlayer();
+      await net.join(code, myName(), myVeh());
+      setMode('online'); showLobby('room'); msg('');
+      syncRemotes(net.players); renderRoom(net.players);
+    } catch (e) {
+      busy(false);
+      const t = e && e.type === 'peer-unavailable' ? 'Room ' + code + ' tidak ditemukan. Cek lagi kodenya.'
+        : e && e.message === 'timeout' ? 'Tidak ada jawaban dari room ' + code + '. Pastikan host masih membuka lobby.'
+        : e && e.message === 'lib' ? 'Gagal memuat modul online. Cek koneksi internet.' : 'Gagal bergabung. Coba lagi.';
+      msg(t, true); net.leave();
+    }
+  }
+  $('rlAI').addEventListener('click', () => { setMode('ai'); fitPlayer(); start(); });
+  $('rlHost').addEventListener('click', hostRoom);
+  $('rlJoin').addEventListener('click', () => joinRoom($('rlCode').value));
+  $('rlCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinRoom($('rlCode').value); } });
+  $('rlCode').addEventListener('input', () => { const v = net ? net.cleanCode($('rlCode').value) : $('rlCode').value; if (v !== $('rlCode').value) $('rlCode').value = v; });
+  $('rlName').addEventListener('change', () => { try { localStorage.setItem(NAME_KEY, $('rlName').value.trim().slice(0, 16)); } catch (e) { /* ignore */ } });
+  $('rlStart').addEventListener('click', () => { if (net && net.isHost && net.players.length >= 2) net.startRace(); });
+  $('rlLeave').addEventListener('click', () => backToMenu(''));
+  $('rlBack').addEventListener('click', () => api.exitToCity(api.gate));
+  $('rlShare').addEventListener('click', async () => {
+    const url = location.origin + location.pathname + '?race=' + net.code;
+    const text = 'Ayo balapan di Mirhan Circuit! Kode room: ' + net.code;
+    try {
+      if (navigator.share && api.coarse) await navigator.share({ title: 'Mirhan Circuit', text, url });
+      else { await navigator.clipboard.writeText(text + '\n' + url); msg('Link undangan disalin ✓'); }
+    } catch (e) { msg('Bagikan kode ini: ' + net.code); }
+  });
+
+  if (net) {
+    net.on('lobby', (players) => { if (mode !== 'online') return; syncRemotes(players); renderRoom(players); });
+    net.on('start', (players) => {
+      if (mode !== 'online') return;
+      syncRemotes(players);
+      for (const r of remotes.values()) r.seen = false;
+      start();
+    });
+    net.on('state', (d) => {
+      const r = remotes.get(d.id); if (!r || mode !== 'online') return;
+      if (!r.seen || Math.hypot(d.x - r.x, d.y - r.y) > 400) { r.x = d.x; r.y = d.y; r.a = d.a; }
+      r.seen = true; r.tx = d.x; r.ty = d.y; r.ta = d.a; r.tv = d.v; r.trecv = performance.now();
+      r.steer = d.st || 0; r.brake = !!d.b; r.lap = d.lap; r.prog = d.prog; r.idx = d.i | 0;
+      if (d.done && !r.done) { r.done = true; r.finishT = d.ft; }
+      r.v = d.v;
+    });
+    net.on('fin', (d) => {
+      const r = remotes.get(d.id); if (!r) return;
+      r.done = true; r.finishT = d.ft;
+      if (phase === 'done') showResult();
+    });
+    net.on('left', (id) => {
+      const r = remotes.get(id); if (!r) return;
+      scene.remove(r.mesh); remotes.delete(id);
+      if (mode === 'online') racers = [me, ...remotes.values()];
+      if (phase === 'race' || phase === 'count') center(r.name + ' keluar', 1300, 'warn');
+      if (phase === 'done') showResult();
+    });
+    net.on('end', () => { if (phase === 'done') showResult(); });
+    net.on('hostLeft', () => { if (mode === 'online') { $('raceHud').hidden = false; backToMenu('Host menutup room.'); } });
+    net.on('error', (t) => { if (!lobby.hidden) msg(t, true); else center('⚠️ ' + t, 2500, 'warn'); });
   }
 
   /* ───────── minimap ───────── */
@@ -362,37 +545,47 @@ window.CityRace = function (api) {
     c.restore();
     c.fillStyle = '#fff'; c.fillRect(ox + S0.x * s - 1, oy + S0.y * s - 6, 3, 12);
     for (const r of racers.slice().reverse()) {
-      c.fillStyle = COLORS[r.i]; c.strokeStyle = '#fff'; c.lineWidth = r === me ? 2 : 1;
+      c.fillStyle = r.col; c.strokeStyle = '#fff'; c.lineWidth = r === me ? 2 : 1;
       c.beginPath(); c.arc(ox + r.x * s, oy + r.y * s, r === me ? 5 : 3.8, 0, Math.PI * 2); c.fill(); c.stroke();
     }
   }
 
   /* ───────── extension interface ───────── */
   const ext = {
-    enter() {
+    enter(arg) {
       document.body.classList.add('mode-race');
       $('raceHud').hidden = false;
       api.setSceneDoor(api.gate);
       api.setPrompt(null);
       fitPlayer();
       api.setHint('<span><kbd>W</kbd><kbd>S</kbd> gas/rem</span><span><kbd>A</kbd><kbd>D</kbd> setir</span><span><kbd>Space</kbd> drift</span><span><kbd>R</kbd> ulang</span><span><kbd>Esc</kbd> keluar</span>');
-      start();
+      setMode('ai'); phase = 'lobby'; grid(); camInit = false; raceT = 0; hud();
+      showLobby('menu'); msg('');
+      if (!net) { $('rlHost').hidden = true; $('rlJoinBox').hidden = true; }
+      if (arg && arg.join) { $('rlCode').value = arg.join; joinRoom(arg.join); }
     },
     exit() {
       document.body.classList.remove('mode-race');
-      $('raceHud').hidden = true; $('raceCenter').hidden = true; $('raceResult').hidden = true;
+      $('raceHud').hidden = true; $('raceCenter').hidden = true; $('raceResult').hidden = true; lobby.hidden = true;
+      if (net) net.leave();
+      setMode('ai');
       phase = 'idle';
     },
     escape() { api.exitToCity(api.gate); },
     listPanel() { api.exitToCity(api.gate); },
-    action() { if (phase === 'done') start(); },
-    key(k, code) { if (k === 'r' || code === 'KeyR') start(); },
+    action() { if (phase === 'done' && mode === 'ai') start(); },
+    key(k, code) { if ((k === 'r' || code === 'KeyR') && mode === 'ai' && phase !== 'lobby') start(); },
     moving() { return Math.abs(me.v) > 40; },
-    debug() { return { phase, raceT, L, racers: racers.map(r => ({ lap: r.lap, idx: r.idx, v: Math.round(r.v), done: r.done })) }; },
+    debug() { return { phase, mode, raceT, L, me: { x: Math.round(me.x), y: Math.round(me.y), lap: me.lap, done: me.done }, racers: racers.map(r => ({ name: r.name, lap: r.lap, idx: r.idx, v: Math.round(r.v), done: r.done, x: Math.round(r.x), y: Math.round(r.y) })) }; },
     update(dt) {
-      if (phase === 'idle') return;
+      if (phase === 'idle' || phase === 'lobby') return;
       clock += dt;
       if (centerTimer > 0) { centerTimer -= dt * 1000; if (centerTimer <= 0) $('raceCenter').hidden = true; }
+      if (mode === 'online' && (sendT -= dt) <= 0) {
+        sendT = 1 / 15;
+        const r1 = (v) => Math.round(v * 10) / 10;
+        net.sendState({ x: r1(me.x), y: r1(me.y), a: Math.round(me.a * 1000) / 1000, v: Math.round(me.v), st: Math.round(me.steer * 100) / 100, b: me.brake ? 1 : 0, lap: me.lap, prog: Math.round(me.prog), i: me.idx, done: me.done ? 1 : 0, ft: me.finishT });
+      }
       if (phase === 'count') {
         const n = Math.floor(clock);   // 0..2: lights on one by one; 3: GO
         lights.forEach((l, i) => l.material.color.set(i < Math.min(5, Math.floor(clock * 5 / 3) + 1) ? '#ef4444' : '#330000'));
@@ -410,7 +603,7 @@ window.CityRace = function (api) {
       const off = stepCar(me, inp.throttle, inp.steer, inp.hand, dt);
       if (phase === 'done' && me.v < 0) me.v = 0;
       offT = off ? offT + dt : 0;
-      for (let k = 1; k < racers.length; k++) ai(racers[k], dt);
+      if (mode === 'ai') for (let k = 1; k < racers.length; k++) ai(racers[k], dt);
       contacts();
       if (phase === 'race') {
         if (me.lap > prevLap && me.lap >= 1) {
@@ -418,7 +611,8 @@ window.CityRace = function (api) {
           if (!bestLap || lastLap < bestLap) bestLap = lastLap;
           if (me.lap < LAPS) center(me.lap === LAPS - 1 ? 'LAP TERAKHIR!' : 'LAP ' + (me.lap + 1), 1300, 'lap');
         }
-        for (const r of racers) if (!r.done && r.lap >= LAPS) { r.done = true; r.finishT = raceT; finished.push(r); }
+        if (mode === 'ai') { for (const r of racers) if (!r.done && r.lap >= LAPS) { r.done = true; r.finishT = raceT; finished.push(r); } }
+        else if (!me.done && me.lap >= LAPS) { me.done = true; me.finishT = raceT; }
         if (me.done) { center('FINISH! 🏁', 1500, 'go'); finishRace(); }
         // wrong way
         const fwd = Math.cos(me.a) * T[me.idx].tx + Math.sin(me.a) * T[me.idx].ty;
@@ -426,13 +620,25 @@ window.CityRace = function (api) {
         if (wrongT > 1.2 && centerTimer <= 0) center('⚠️ SALAH ARAH', 900, 'warn');
         if (offT > 4 && centerTimer <= 0) center('Kembali ke aspal!', 900, 'warn');
       }
+      // host closes the race once everyone is in (or 60 s after the first finisher), so new friends can join
+      if (mode === 'online' && net.isHost && phase === 'done') {
+        hostEndT += dt;
+        if (hostEndT > 0 && (racers.every(r => r.done) || hostEndT > 60)) { hostEndT = -1e9; net.endRace(); showResult(); }
+      }
     },
     render(dt, t) {
+      const now = performance.now();
       for (const r of racers) {
+        if (r.remote && r.seen) {                 // smooth the network updates: dead-reckon, then ease toward it
+          const ahead = Math.min(0.25, (now - r.trecv) / 1000);
+          const px = r.tx + Math.cos(r.ta) * r.tv * ahead, py = r.ty + Math.sin(r.ta) * r.tv * ahead;
+          const k = 1 - Math.exp(-dt * 12);
+          r.x += (px - r.x) * k; r.y += (py - r.y) * k; r.a = wrapAng(r.a + wrapAng(r.ta - r.a) * k);
+        }
         api.placeCar(r.mesh, r.x, r.y, r.a, r.v, r.steer, dt);
         r.mesh.position.x = X(r.x); r.mesh.position.z = X(r.y);
       }
-      for (const r of racers) if (r.tag) r.tag.visible = Math.hypot(r.x - me.x, r.y - me.y) > 240;
+      for (const r of racers) if (r.tag) r.tag.visible = mode === 'online' || Math.hypot(r.x - me.x, r.y - me.y) > 240;
       for (const r of racers) api.styleVehicle(r.mesh, r, t, dt);
       // chase camera (drag to orbit, wheel / pinch to zoom)
       const cx = X(me.x), cz = X(me.y), o = api.orbit;
@@ -452,7 +658,10 @@ window.CityRace = function (api) {
       hud();
     }
   };
-  $('rrAgain').addEventListener('click', () => { $('raceResult').hidden = true; start(); });
+  $('rrAgain').addEventListener('click', () => {
+    if (mode === 'online') { if (net.isHost) net.startRace(); return; }
+    $('raceResult').hidden = true; start();
+  });
   $('rrExit').addEventListener('click', () => { $('raceResult').hidden = true; api.exitToCity(api.gate); });
   return ext;
 };

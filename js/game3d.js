@@ -2230,5 +2230,11 @@ const sb = $('btnStart');
 sb.disabled = false; sb.innerHTML = '<i class="fa-solid fa-car-side"></i> Mulai Berkendara';
 
 const deep = BUILDINGS.find(b => '#' + b.id === location.hash);
-if (deep) { intro.hidden = true; document.body.classList.add('playing'); travelTo(deep, true); }
+const raceCode = new URLSearchParams(location.search).get('race');   // invite link: ?race=KODE
+if (raceCode && raceExt) {
+  intro.hidden = true; document.body.classList.add('playing');
+  history.replaceState(null, '', location.pathname + location.hash);
+  doorPlace(gate)(); state = 'drive'; camYaw = car.a;
+  goScene(raceExt, { join: raceCode.slice(0, 8) });
+} else if (deep) { intro.hidden = true; document.body.classList.add('playing'); travelTo(deep, true); }
 })();

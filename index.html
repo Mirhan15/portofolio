@@ -126,6 +126,36 @@
   <div><small>Rekor</small><b id="rhBest">--:--.--</b></div>
 </div>
 <div class="race-center" id="raceCenter" hidden aria-live="polite"></div>
+<div class="race-lobby" id="raceLobby" hidden>
+  <div class="rl-card" role="dialog" aria-modal="true" aria-labelledby="rlTitle">
+    <h3 id="rlTitle">🏁 Mirhan Circuit</h3>
+    <div id="rlMenu">
+      <p class="rl-sub">Balapan 3 lap. Lawan AI, atau ajak teman main online pakai kode room.</p>
+      <label class="rl-name" for="rlName">Nama kamu</label>
+      <input id="rlName" class="rl-input" maxlength="16" autocomplete="nickname" placeholder="mis. Budi" />
+      <button type="button" class="btn-game wide" id="rlAI"><i class="fa-solid fa-robot"></i> Balap vs AI</button>
+      <div class="rl-or"><span>atau main bareng teman (2–6 orang)</span></div>
+      <button type="button" class="btn-game alt wide" id="rlHost"><i class="fa-solid fa-users"></i> Buat Room Online</button>
+      <div class="rl-join" id="rlJoinBox">
+        <input id="rlCode" class="rl-input code" maxlength="4" placeholder="KODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kode room" />
+        <button type="button" class="btn-game alt" id="rlJoin"><i class="fa-solid fa-right-to-bracket"></i> Gabung</button>
+      </div>
+    </div>
+    <div id="rlRoom" hidden>
+      <p class="rl-sub">Kode room</p>
+      <div class="rl-code" id="rlCodeBig">----</div>
+      <button type="button" class="btn-game alt wide" id="rlShare"><i class="fa-solid fa-share-nodes"></i> Bagikan link undangan</button>
+      <ul class="rl-players" id="rlPlayers"></ul>
+      <p class="rl-wait" id="rlWait"></p>
+      <div class="btn-row">
+        <button type="button" class="btn-game" id="rlStart"><i class="fa-solid fa-flag-checkered"></i> Mulai Balapan</button>
+        <button type="button" class="btn-game alt" id="rlLeave"><i class="fa-solid fa-arrow-left"></i> Keluar Room</button>
+      </div>
+    </div>
+    <p class="rl-msg" id="rlMsg" role="status" aria-live="polite"></p>
+    <button type="button" class="rl-back" id="rlBack"><i class="fa-solid fa-city"></i> Kembali ke kota</button>
+  </div>
+</div>
 <div class="race-result" id="raceResult" hidden>
   <div class="rr-card" role="dialog" aria-modal="true" aria-label="Hasil balapan">
     <div id="rrBody"></div>
@@ -459,6 +489,7 @@
 <script src="js/city-audio.js"></script>
 <script src="js/city-vehicles.js"></script>
 <script src="js/city-interiors.js"></script>
+<script src="js/city-net.js"></script>
 <script src="js/city-race.js"></script>
 <script src="js/game3d.js"></script>
 </body>

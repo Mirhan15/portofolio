@@ -36,6 +36,10 @@ if (!['high', 'medium', 'low'].includes(quality)) quality = 'medium';
 /* ───────── WORLD LAYOUT (in "map pixels"; S converts to 3D units) ───────── */
 const S = 0.05;
 const W = 2900, H = 2000, RW = 120, SW = 14;
+// the beach lies south of the city, outside the hedge; the sea starts at SHORE
+const SHORE = H + 300;
+const BEACH_GAPS = [[640, 860], [2160, 2340]];               // openings in the south hedge
+const PIER = { x: 1420, y: SHORE - 60, w: 64, h: 440 };       // wooden pier out over the sea
 const ROAD_Y = [400, 1000, 1600];
 const ROAD_X = [400, 1100, 1800, 2500];
 const COLS = [[460, 1040], [1160, 1740], [1860, 2440]];
@@ -121,10 +125,11 @@ const LANE = 30, STOP = RW / 2 + SW + 4;
 const TRAFFIC_MIX = [['sedan', 4], ['hatch', 3], ['suv', 2], ['taxi', 2], ['van', 2], ['moto', 3], ['scooter', 3], ['bus', 1.2], ['truck', 1.2], ['pickup', 1.5], ['police', 0.6], ['sport', 0.8], ['jeep', 0.6]];
 const car = { x: 700, y: 970, a: 0, v: 0, r: 15, half: 26, offs: [0], steer: 0, st: null, brake: false };
 // the player on foot (get out of the vehicle with F)
-const walker = { x: 0, y: 0, a: 0, v: 0, r: 7, half: 7, offs: [0], phase: 0, steer: 0 };
-let onFoot = false, nearCar = false;
+const walker = { x: 0, y: 0, a: 0, v: 0, r: 7, half: 7, offs: [0], phase: 0, steer: 0, z: 0, vz: 0, run: 0 };
+let onFoot = false, nearCar = false, nearVeh = null;
 const me = () => (onFoot ? walker : car);
 const npcs = [];
+const abandoned = [];       // vehicles the player left behind; they stay parked and can be taken back
 {
   const tot = TRAFFIC_MIX.reduce((a, m) => a + m[1], 0);
   const pick = () => { let r = rnd() * tot; for (const [id, w] of TRAFFIC_MIX) { r -= w; if (r <= 0) return id; } return 'sedan'; };
@@ -139,7 +144,7 @@ const npcs = [];
       let sPos = (i + 0.3 + rnd() * 0.4) / ln.n * ln.len;
       const lat = ln.road + kerb * (LANE + (bike ? 12 : 0));
       if (ln.axis === 'h' && Math.abs(lat - car.y) < 40 && Math.abs(sPos - car.x) < 260) sPos += 420;
-      npcs.push({ id, bike, axis: ln.axis, dir: ln.dir, len: ln.len, lat, s: sPos, v: 0,
+      npcs.push({ id, bike, axis: ln.axis, dir: ln.dir, len: ln.len, lat, road: ln.road, kerb, s: sPos, v: 0, hold: 0, npc: true,
         cruise: bike ? 175 + rnd() * 30 : id === 'bus' || id === 'truck' ? 120 : 145 + rnd() * 45,
         x: 0, y: 0, a: 0, half: 26, r: 15, offs: [0], hx: 1, hy: 0 });
     }
@@ -365,7 +370,13 @@ const hedgeMat = mat('#355f2c', { roughness: 0.95 });
   const GAP = RW / 2 + SW + 14;
   const spans = (len, roads) => { const out = []; let a = -16; for (const r of roads) { out.push([a, r - GAP]); a = r + GAP; } out.push([a, len + 16]); return out; };
   const hedge = (x, y, w, h) => { const m = new THREE.Mesh(new THREE.BoxGeometry(X(w), 1.5, X(h)), hedgeMat); m.position.set(X(x), 0.75, X(y)); m.castShadow = m.receiveShadow = true; scene.add(m); };
-  for (const [a, b] of spans(W, ROAD_X)) { hedge((a + b) / 2, -8, b - a, 16); hedge((a + b) / 2, H + 8, b - a, 16); }
+  for (const [a, b] of spans(W, ROAD_X)) {
+    hedge((a + b) / 2, -8, b - a, 16);
+    let pieces = [[a, b]];
+    for (const [ga, gb] of BEACH_GAPS) pieces = pieces.flatMap(([p, q]) => (gb <= p || ga >= q ? [[p, q]] : [[p, ga], [gb, q]].filter(([u, v]) => v - u > 1)));
+    for (const [p, q] of pieces) { hedge((p + q) / 2, H + 8, q - p, 16); solids.push({ x: p, y: H, w: q - p, h: 16 }); }
+  }
+  for (const rx of ROAD_X) { solids.push({ x: rx - GAP, y: H + 2, w: GAP * 2, h: 14 }); circles.push({ x: rx - 75, y: H + 75, r: 70 }, { x: rx + 75, y: H + 75, r: 70 }, { x: rx, y: H + 95, r: 80 }); }
   for (const [a, b] of spans(H, ROAD_Y)) { hedge(-8, (a + b) / 2, 16, b - a); hedge(W + 8, (a + b) / 2, 16, b - a); }
   const concrete = mat('#a8a39a', { roughness: 0.85 }), dark = new THREE.MeshBasicMaterial({ color: '#07090c' });
   const hill = mat('#4b7a34', { roughness: 1 });
@@ -379,7 +390,9 @@ const hedgeMat = mat('#355f2c', { roughness: 0.95 });
     const beam = new THREE.Mesh(new THREE.BoxGeometry(tw + 2.4, 1.6, 3), concrete); beam.position.set(0, 6.2, 1.2); g.add(beam);
     const mouth = new THREE.Mesh(new THREE.PlaneGeometry(tw, 5.4), dark); mouth.position.set(0, 2.7, 2.4); mouth.rotation.y = Math.PI; g.add(mouth);
     const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), hill);
-    mound.scale.set(tw / 2 + 6, 8, 7); mound.position.set(0, 0, 6); g.add(mound);
+    if (y === H) { mound.scale.set(tw / 2 + 3, 5.5, 4.6); mound.position.set(0, 0, 4.4); }   // smaller dune on the beach side
+    else { mound.scale.set(tw / 2 + 6, 8, 7); mound.position.set(0, 0, 6); }
+    g.add(mound);
     g.position.set(X(x), 0, X(y)); g.rotation.y = rot;
     shadowAll(g); mouth.castShadow = false; scene.add(g);
   }
@@ -966,15 +979,21 @@ function sizeOf(mesh) { const half = mesh.userData.len / S / 2, r = mesh.userDat
 const VEH_KEY = 'mirhan-vehicle';
 let playerChoice = (() => { try { const v = JSON.parse(localStorage.getItem(VEH_KEY)); if (v && CAT[v.id]) return v; } catch (e) { /* ignore */ } return { id: 'sedan', color: '#b91c1c' }; })();
 let playerMesh = null;
-function setPlayerVehicle(id, color) {
+let curVeh = { id: playerChoice.id, color: playerChoice.color };   // what the player drives right now (may be a taken car)
+function useVehicle(id, color, keepMesh) {
+  const entry = CAT[id] || CAT.sedan;
+  curVeh = { id: entry.id, color };
+  if (playerMesh && playerMesh !== keepMesh) scene.remove(playerMesh);
+  playerMesh = V.buildPlayer(entry, color); scene.add(playerMesh);
+  car.st = entry.st; Object.assign(car, sizeOf(playerMesh));
+  camDistT = camDist = clamp(7 + playerMesh.userData.len * 1.5, 8, 26);
+}
+function setPlayerVehicle(id, color) {               // the garage choice (saved)
   const entry = CAT[id] || CAT.sedan;
   if (!entry.colors.includes(color)) color = entry.colors[0];
   playerChoice = { id: entry.id, color };
   try { localStorage.setItem(VEH_KEY, JSON.stringify(playerChoice)); } catch (e) { /* private mode */ }
-  if (playerMesh) scene.remove(playerMesh);
-  playerMesh = V.buildPlayer(entry, color); scene.add(playerMesh);
-  car.st = entry.st; Object.assign(car, sizeOf(playerMesh));
-  camDistT = camDist = clamp(7 + playerMesh.userData.len * 1.5, 8, 26);
+  useVehicle(entry.id, color);
 }
 
 const JACKETS = ['#1f2937', '#7f1d1d', '#1e3a8a', '#365314', '#78350f', '#4c1d95'], HELMETS = ['#f8fafc', '#111827', '#dc2626', '#facc15', '#2563eb', '#16a34a'];
@@ -983,19 +1002,22 @@ function npcPose(n) {
   if (n.axis === 'h') { n.x = n.s; n.y = lat; n.a = n.dir > 0 ? 0 : Math.PI; n.hx = n.dir; n.hy = 0; }
   else { n.x = lat; n.y = n.s; n.a = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; n.hx = 0; n.hy = n.dir; }
 }
-const npcMeshes = npcs.map(n => {
+function dressNpc(n, rand) {
   const e = CAT[n.id];
-  const m = V.buildEntry(e, e.colors[Math.floor(rnd() * e.colors.length)], { jacket: JACKETS[Math.floor(rnd() * 6)], helmet: HELMETS[Math.floor(rnd() * 6)] });
+  n.color = e.colors[Math.floor(rand() * e.colors.length)];
+  const m = V.buildEntry(e, n.color, { jacket: JACKETS[Math.floor(rand() * 6)], helmet: HELMETS[Math.floor(rand() * 6)] });
+  if (n.mesh) scene.remove(n.mesh);
   scene.add(m); Object.assign(n, sizeOf(m)); n.mesh = m; npcPose(n);
-  return m;
-});
+  m.traverse(o => { if (o.userData && o.userData.siren && !sirens.includes(o.userData.siren)) sirens.push(o.userData.siren); });
+}
+const sirens = [];
+npcs.forEach(n => dressNpc(n, rnd));
 const PARK_TYPES = ['sedan', 'hatch', 'suv', 'van', 'pickup', 'taxi', 'sedan', 'hatch'];
 parked.forEach((p, i) => {
   const e = CAT[PARK_TYPES[i % PARK_TYPES.length]];
   const m = V.buildEntry(e, e.id === 'taxi' ? e.colors[0] : p.c); m.position.set(X(p.x + p.w / 2), 0, X(p.y + p.h / 2)); m.rotation.y = -p.a; scene.add(m);
 });
-const sirens = [];
-scene.traverse(o => { if (o.userData && o.userData.siren) sirens.push(o.userData.siren); });
+scene.traverse(o => { if (o.userData && o.userData.siren && !sirens.includes(o.userData.siren)) sirens.push(o.userData.siren); });
 
 /* the on-foot character (faces +x; limbs swing around z) */
 const person = (() => {
@@ -1197,6 +1219,17 @@ function redWindow(axis, t) {
 }
 function updatePeds(dt) {
   for (const p of peds) {
+    if (p.mode === 'flee') {
+      const f = p.flee, dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy);
+      if (d < 4) {
+        p.axis = f.axis; p.road = f.road; p.side = f.side; p.s = f.axis === 'h' ? p.x : p.y;
+        p.dir = Math.random() < 0.5 ? 1 : -1; p.mode = 'walk'; p.flee = null; p.tgt = pedNext(p); pedPose(p);
+      } else {
+        p.v = 125; p.x += dx / d * p.v * dt; p.y += dy / d * p.v * dt;
+        p.a = Math.atan2(dy, dx); p.hx = dx / d; p.hy = dy / d; p.phase += p.v * dt * 0.11;
+      }
+      continue;
+    }
     if (!p.tgt) p.tgt = pedNext(p);
     let target = p.spd;
     if (p.mode === 'wait') {
@@ -1246,6 +1279,153 @@ function renderPeds() {
   }
 }
 peds.forEach(pedPose);
+
+/* ───────── BEACH (south of the city, through the gaps in the hedge) ───────── */
+const beach = (() => {
+  const BW = W + 1600, x0 = -800, y0 = H, y1 = SHORE + 80;
+  const sandTex = canvasTex(1024, 256, (g, w, h) => {
+    g.fillStyle = '#ead6a6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,250,235' : '170,140,90'},${0.08 + Math.random() * 0.12})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    const wet = h * (SHORE - 30 - y0) / (y1 - y0);
+    const gr = g.createLinearGradient(0, wet - 26, 0, h); gr.addColorStop(0, 'rgba(160,125,75,0)'); gr.addColorStop(0.25, 'rgba(160,125,75,0.55)'); gr.addColorStop(1, 'rgba(120,95,60,0.7)');
+    g.fillStyle = gr; g.fillRect(0, wet - 26, w, h);
+  });
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(X(BW), X(y1 - y0)), new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1 }));
+  sand.rotation.x = -Math.PI / 2; sand.position.set(X(x0 + BW / 2), 0.002, X((y0 + y1) / 2)); sand.receiveShadow = true; scene.add(sand);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(X(BW + 6000), 420), new THREE.MeshStandardMaterial({ color: '#1f8fc4', roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.9 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(X(W / 2), 0.03, X(SHORE) + 210); scene.add(sea);
+  const foamTex = canvasTex(512, 32, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(31,143,196,0.5)'; g.beginPath(); g.arc(Math.random() * w, h / 2 + (Math.random() - 0.5) * 10, 2 + Math.random() * 5, 0, 7); g.fill(); }
+  });
+  foamTex.wrapS = THREE.RepeatWrapping; foamTex.repeat.set(30, 1);
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(X(BW), 2.2), new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false }));
+  foam.rotation.x = -Math.PI / 2; foam.position.set(X(x0 + BW / 2), 0.045, X(SHORE)); scene.add(foam);
+
+  // wooden boardwalks through the hedge gaps
+  const plank = mat('#a87b4f', { roughness: 0.9 });
+  for (const [a, b] of BEACH_GAPS) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(X(b - a - 70), 0.06, X(110)), plank);
+    p.position.set(X((a + b) / 2), 0.03, X(H + 20)); p.receiveShadow = true; scene.add(p);
+  }
+  // the pier
+  const pier = new THREE.Group();
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(X(PIER.w), 0.16, X(PIER.h)), plank); deck.position.set(0, 0.36, 0); pier.add(deck);
+  const post = new THREE.CylinderGeometry(0.12, 0.12, 1.6, 8), postM = mat('#6b4a2b');
+  for (let i = 0; i <= 8; i++) [-1, 1].forEach(s => {
+    const z = -X(PIER.h) / 2 + X(PIER.h) * i / 8;
+    const p = new THREE.Mesh(post, postM); p.position.set(s * (X(PIER.w) / 2 - 0.1), 0.3, z); pier.add(p);
+    const top = new THREE.Mesh(post, postM); top.scale.y = 0.5; top.position.set(s * (X(PIER.w) / 2 - 0.1), 0.85, z); pier.add(top);
+  });
+  [-1, 1].forEach(s => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, X(PIER.h)), postM); r.position.set(s * (X(PIER.w) / 2 - 0.1), 1.2, 0); pier.add(r); });
+  pier.position.set(X(PIER.x + PIER.w / 2), 0, X(PIER.y + PIER.h / 2)); shadowAll(pier); scene.add(pier);
+
+  // palms
+  const trunkG = new THREE.CylinderGeometry(0.14, 0.24, 6, 8); trunkG.translate(0, 3, 0);
+  const trunkM = mat('#8b6b43', { roughness: 0.95 }), frondM = mat('#2f8f3a', { roughness: 0.8, side: THREE.DoubleSide });
+  const frondG = new THREE.PlaneGeometry(2.8, 0.7); frondG.translate(1.4, 0, 0);
+  const palm = (x, y, s) => {
+    const g = new THREE.Group(), lean = (Math.random() - 0.5) * 0.35;
+    const t = new THREE.Mesh(trunkG, trunkM); t.rotation.z = lean; g.add(t);
+    const crown = new THREE.Group(); crown.position.set(-Math.sin(lean) * 6, Math.cos(lean) * 6, 0); g.add(crown);
+    for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(frondG, frondM); f.rotation.set(0, i / 7 * Math.PI * 2, -0.45); crown.add(f); }
+    g.position.set(X(x), 0, X(y)); g.rotation.y = Math.random() * 6; g.scale.setScalar(s); shadowAll(g); scene.add(g);
+    circles.push({ x, y, r: 6 });
+  };
+  // umbrellas, towels and loungers
+  const towelCols = ['#ef4444', '#3b82f6', '#f59e0b', '#22c55e', '#ec4899', '#8b5cf6'];
+  const umbrella = (x, y, col) => {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), mat('#f8fafc')); pole.position.y = 1.2; g.add(pole);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.6, 10, 1, true), mat(col, { side: THREE.DoubleSide })); top.position.y = 2.3; g.add(top);
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 1.9), mat(towelCols[Math.floor(Math.random() * 6)])); towel.position.set(1.1, 0.02, 0.4); g.add(towel);
+    const chair = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 1.2), mat('#f8fafc')); seat.position.y = 0.35; chair.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.7), mat('#f8fafc')); back.position.set(0, 0.6, -0.75); back.rotation.x = -0.9; chair.add(back);
+    chair.position.set(-1.1, 0, 0.3); g.add(chair);
+    g.position.set(X(x), 0, X(y)); g.rotation.y = Math.random() * 0.6 - 0.3; shadowAll(g); scene.add(g);
+    circles.push({ x, y, r: 5 }, { x: x - 22, y: y + 6, r: 10 });
+    return { x: X(x) + 1.1, z: X(y) + 0.4 };
+  };
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const people = [];
+  const person = (x, z, lying) => {
+    const m = makePed({ skin: pick(SKINS), hair: pick(HAIRS), shirt: pick(SHIRTS), pants: pick(PANTS), scale: 0.6 });
+    m.g.position.set(x, lying ? 0.13 : 0, z);
+    if (lying) { m.g.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.4; m.body.rotation.z = Math.PI / 2; m.body.position.x = 1; }
+    else m.g.rotation.y = Math.random() * 6;
+    people.push({ m, lying, ph: Math.random() * 6 });
+  };
+  const N = quality === 'low' ? 0.5 : 1;
+  for (let x = 120; x < W - 60; x += 230) {
+    if (Math.abs(x - (PIER.x + PIER.w / 2)) < 110) continue;
+    const px = x + (Math.random() - 0.5) * 60;
+    if (!BEACH_GAPS.some(([a, b]) => px > a - 20 && px < b + 20) && ROAD_X.every(rx => Math.abs(px - rx) > 170)) palm(px, H + 60 + Math.random() * 40, 0.85 + Math.random() * 0.35);
+    if (Math.random() < 0.85 * N) {
+      const ux = x + 90 + Math.random() * 40, uy = SHORE - 130 + Math.random() * 50;
+      if (Math.abs(ux - (PIER.x + PIER.w / 2)) < 90 || BEACH_GAPS.some(([a, b]) => ux > a && ux < b && uy < H + 140)) continue;
+      const tw = umbrella(ux, uy, pick(['#ef4444', '#f59e0b', '#0ea5e9', '#22c55e', '#ec4899']));
+      if (Math.random() < 0.8) person(tw.x, tw.z, true);
+    }
+  }
+  // people standing around / at the water's edge
+  for (let i = 0; i < 14 * N; i++) {
+    const x = 160 + Math.random() * (W - 320), y = SHORE - 20 - Math.random() * 120;
+    if (Math.abs(x - (PIER.x + PIER.w / 2)) < 60) continue;
+    person(X(x), X(y), false); circles.push({ x, y, r: 6 });
+  }
+  // lifeguard tower
+  {
+    const g = new THREE.Group(), wood = mat('#f8fafc'), red = mat('#dc2626');
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.15, 3, 0.15), wood); l.position.set(a * 0.8, 1.5, b * 0.8); g.add(l); });
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 2.2), red); cab.position.y = 3.6; g.add(cab);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.8, 0.8, 4), wood); roof.position.y = 4.6; roof.rotation.y = Math.PI / 4; g.add(roof);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), mat('#facc15', { side: THREE.DoubleSide })); flag.position.set(0.4, 5.6, 0); g.add(flag);
+    const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4), wood); fp.position.y = 5.3; g.add(fp);
+    g.position.set(X(1000), 0, X(SHORE - 110)); shadowAll(g); scene.add(g);
+    circles.push({ x: 1000, y: SHORE - 110, r: 26 });
+  }
+  // volleyball net
+  {
+    const g = new THREE.Group(), pm = mat('#f8fafc');
+    [-1, 1].forEach(s => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6), pm); p.position.set(s * 3.5, 1.3, 0); g.add(p); circles.push({ x: 1900 + s * 70, y: SHORE - 150, r: 4 }); });
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), new THREE.MeshStandardMaterial({ color: '#111827', transparent: true, opacity: 0.55, side: THREE.DoubleSide })); net.position.y = 2.1; g.add(net);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat('#facc15')); ball.position.set(1.5, 0.2, 2); g.add(ball);
+    g.position.set(X(1900), 0, X(SHORE - 150)); shadowAll(g); scene.add(g);
+  }
+  // a boat bobbing offshore
+  const boat = new THREE.Group();
+  {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 0.9, 1.8), mat('#f8fafc')); hull.position.y = 0.3; boat.add(hull);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.04, 0.2, 1.84), mat('#1d4ed8')); stripe.position.y = 0.5; boat.add(stripe);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.3), mat('#e2e8f0')); cab.position.set(-0.6, 1.2, 0); boat.add(cab);
+    boat.position.set(X(1700), 0, X(SHORE + 240)); shadowAll(boat); scene.add(boat);
+  }
+  // sign at the main gap
+  {
+    const tex = canvasTex(512, 128, (g, w, h) => {
+      g.fillStyle = '#0ea5e9'; rrect(g, 4, 4, w - 8, h - 8, 26); g.fill(); g.lineWidth = 8; g.strokeStyle = '#0f172a'; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🏖️ PANTAI MIRHAN', w / 2, h / 2 + 4);
+    });
+    const g = new THREE.Group();
+    const board = new THREE.Mesh(new THREE.BoxGeometry(5, 1.25, 0.12), [mat('#0f172a'), mat('#0f172a'), mat('#0f172a'), mat('#0f172a'), new THREE.MeshStandardMaterial({ map: tex }), new THREE.MeshStandardMaterial({ map: tex })]);
+    board.position.y = 2.6; g.add(board);
+    [-1, 1].forEach(s => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.14), mat('#6b4a2b')); p.position.set(s * 2, 1.1, 0); g.add(p); });
+    const [a, b] = BEACH_GAPS[0];
+    g.position.set(X((a + b) / 2), 0, X(H + 120)); g.rotation.y = Math.PI; shadowAll(g); scene.add(g);
+    circles.push({ x: (a + b) / 2 - 40, y: H + 120, r: 4 }, { x: (a + b) / 2 + 40, y: H + 120, r: 4 });
+  }
+  function tick(t) {
+    foamTex.offset.x = (t * 0.00002) % 1;
+    foam.position.z = X(SHORE) + Math.sin(t * 0.0011) * 0.5;
+    foam.material.opacity = 0.75 + Math.sin(t * 0.0011 + 1) * 0.2;
+    boat.position.y = Math.sin(t * 0.0013) * 0.12; boat.rotation.z = Math.sin(t * 0.0009) * 0.05; boat.rotation.x = Math.sin(t * 0.0011) * 0.04;
+    for (const p of people) if (!p.lying) { p.m.limbs[2].rotation.z = Math.sin(t * 0.002 + p.ph) * 0.25; p.m.body.rotation.y = Math.sin(t * 0.0006 + p.ph) * 0.3; }
+  }
+  return { tick };
+})();
+const onPier = (x, y) => x > PIER.x - 2 && x < PIER.x + PIER.w + 2 && y > PIER.y && y < PIER.y + PIER.h;
 
 /* ───────── TOUR (a short guided route for first-time visitors) ───────── */
 const TOUR_KEY = 'mirhan-tour';
@@ -1306,8 +1486,11 @@ window.addEventListener('keydown', (e) => {
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   keys[k] = true; keys[e.code] = true;
   if (e.repeat) return;
-  if ((k === 'e' || e.code === 'KeyE' || k === 'enter') && nearCar) toggleFoot();     // boarding wins when standing at the car
-  else if ((k === 'e' || e.code === 'KeyE' || k === 'enter') && nearB) enterBuilding(nearB);
+  const keyE = k === 'e' || e.code === 'KeyE' || k === 'enter';
+  if (keyE && nearCar) toggleFoot();     // boarding wins when standing at the car
+  else if (keyE && nearVeh) useNearVehicle();
+  else if (keyE && nearB) enterBuilding(nearB);
+  if (onFoot && (k === ' ' || e.code === 'Space')) jump();
   if (k === 'f' || e.code === 'KeyF') toggleFoot();
   if (k === 'm' || e.code === 'KeyM') openTravel();
   if (k === 'c' || e.code === 'KeyC') toggleView();
@@ -1396,10 +1579,12 @@ function readInput() {
   if (keys['s'] || keys['arrowdown'] || keys.KeyS) throttle -= 1;
   if (keys['a'] || keys['arrowleft'] || keys.KeyA) steer -= 1;
   if (keys['d'] || keys['arrowright'] || keys.KeyD) steer += 1;
-  const hand = !!(keys[' '] || keys.Space), run = !!(keys.shift || keys.ShiftLeft || keys.ShiftRight);
+  const hand = !!(keys[' '] || keys.Space);
+  let run = !!(keys.shift || keys.ShiftLeft || keys.ShiftRight);
   if (joy.active) {
     if (Math.abs(joy.x) > 0.12) steer = clamp(joy.x * 1.3, -1, 1);
     if (Math.abs(joy.y) > 0.15) throttle = clamp(-joy.y * 1.2, -1, 1);
+    if (Math.hypot(joy.x, joy.y) > 0.9) run = true;
   }
   return { throttle, steer, hand, run };
 }
@@ -1417,14 +1602,19 @@ const onPaved = (x, y) => {
 function updateWalker(dt) {
   let throttle = 0, steer = 0, run = false;
   if (state === 'drive') ({ throttle, steer, run } = readInput());
-  const max = run ? 150 : 78;
-  walker.a = wrapAng(walker.a + steer * 2.9 * dt);
+  const max = run ? 175 : 80;
+  walker.run += ((run && throttle > 0 ? 1 : 0) - walker.run) * Math.min(1, dt * 6);
+  walker.a = wrapAng(walker.a + steer * (walker.z > 0 ? 1.6 : 2.9) * dt);
   const target = throttle * (throttle < 0 ? max * 0.55 : max);
-  walker.v += (target - walker.v) * Math.min(1, dt * 10);
+  walker.v += (target - walker.v) * Math.min(1, dt * (walker.z > 0 ? 1.5 : 10));
+  if (walker.z > 0 || walker.vz > 0) {
+    walker.vz -= 16 * dt; walker.z += walker.vz * dt;
+    if (walker.z <= 0) { walker.z = 0; walker.vz = 0; audio.step(true); }
+  }
   walker.x += Math.cos(walker.a) * walker.v * dt; walker.y += Math.sin(walker.a) * walker.v * dt;
   const ph0 = Math.floor(walker.phase / Math.PI);
   walker.phase += Math.abs(walker.v) * dt * 0.11;
-  if (Math.floor(walker.phase / Math.PI) !== ph0 && Math.abs(walker.v) > 15) audio.step(run);
+  if (Math.floor(walker.phase / Math.PI) !== ph0 && Math.abs(walker.v) > 15 && walker.z === 0) audio.step(run);
   // collisions: buildings, trees/poles, traffic, the parked vehicle, city edge
   const r = walker.r, push = (nx, ny, pen) => { walker.x += nx * pen; walker.y += ny * pen; };
   for (const s of solids) {
@@ -1437,7 +1627,7 @@ function updateWalker(dt) {
     if (Math.abs(dx) > m || Math.abs(dy) > m) continue;
     const d = Math.hypot(dx, dy); if (d < m && d > 0) push(dx / d, dy / d, m - d);
   }
-  const bodies = npcs.concat(peds, [{ x: car.x, y: car.y, hx: Math.cos(car.a), hy: Math.sin(car.a), offs: car.offs, r: car.r }]);
+  const bodies = npcs.concat(peds, abandoned, [{ x: car.x, y: car.y, hx: Math.cos(car.a), hy: Math.sin(car.a), offs: car.offs, r: car.r }]);
   for (const n of bodies) {
     if (Math.abs(n.x - walker.x) > 160 || Math.abs(n.y - walker.y) > 160) continue;
     for (const k of n.offs) {
@@ -1446,7 +1636,11 @@ function updateWalker(dt) {
     }
   }
   if (inLake(walker.x, walker.y)) { const dx = walker.x - lake.x, dy = walker.y - lake.y, d = Math.hypot(dx / lake.rx, dy / lake.ry) || 1; walker.x = lake.x + dx / d * 1.01; walker.y = lake.y + dy / d * 1.01; }
-  walker.x = clamp(walker.x, 10, W - 10); walker.y = clamp(walker.y, 10, H - 10);
+  walker.x = clamp(walker.x, 10, W - 10); walker.y = clamp(walker.y, 10, PIER.y + PIER.h - 8);
+  if (walker.y > SHORE + 25) {                       // only the pier goes out over the sea
+    if (walker.x > PIER.x - 6 && walker.x < PIER.x + PIER.w + 6) walker.x = clamp(walker.x, PIER.x + 8, PIER.x + PIER.w - 8);
+    else walker.y = SHORE + 25;
+  }
 }
 
 function update(dt) {
@@ -1484,6 +1678,17 @@ function update(dt) {
   const P = me();
   if (state === 'drive') { for (const b of BUILDINGS) if (inRect(P.x, P.y, b.zone, 0)) nearB = b; if (inRect(P.x, P.y, gate.zone, 0)) nearB = gate; }
   nearCar = onFoot && Math.hypot(walker.x - car.x, walker.y - car.y) < car.half + 30;
+  nearVeh = null;
+  if (onFoot && !nearCar && state === 'drive') {
+    let bd = 1e9;
+    const test = (o, isNpc) => {
+      if (Math.abs(o.x - walker.x) > 160 || Math.abs(o.y - walker.y) > 160) return;
+      const ca = o.hx != null ? o.hx : Math.cos(o.a), sa = o.hy != null ? o.hy : Math.sin(o.a);
+      for (const k of o.offs) { const d = Math.hypot(walker.x - (o.x + ca * k), walker.y - (o.y + sa * k)) - o.r; if (d < (isNpc ? 30 : 22) && d < bd) { bd = d; nearVeh = o; } }
+    };
+    for (const n of npcs) test(n, true);
+    for (const o of abandoned) test(o, false);
+  }
   updatePrompt();
 }
 
@@ -1507,14 +1712,16 @@ function updateTraffic(dt) {
       return gap < 90;
     };
     for (const o of npcs) if (o !== n) look(o, o.half);
-    // a parked / stopped player gets overtaken after a short wait instead of blocking the lane forever
+    // a parked / stopped player (or a car left behind) gets overtaken after a short wait instead of blocking the lane forever
     if (onFoot) look(walker, walker.half);
-    const blockedByPlayer = look(car, car.half) && Math.abs(car.v) < 25;
-    n.blockT = blockedByPlayer ? (n.blockT || 0) + dt : 0;
+    let blocker = look(car, car.half) && Math.abs(car.v) < 25 ? car : null;
+    for (const o of abandoned) if (look(o, o.half) && !blocker) blocker = o;
+    if (n.hold > 0) { n.hold -= dt; target = 0; }       // waved down by the player
+    n.blockT = blocker ? (n.blockT || 0) + dt : 0;
     const kerb = n.axis === 'h' ? -n.dir : n.dir;
-    if (n.blockT > 1.8) n.shiftT = -kerb * 46;
-    const pdx = car.x - n.x, pdy = car.y - n.y, pf = pdx * n.hx + pdy * n.hy;
-    if (n.shiftT && (pf < -(n.half + car.half + 16) || Math.abs(pf) > 300)) n.shiftT = 0;
+    if (n.blockT > 1.8) { n.shiftT = -kerb * 46; n.blocker = blocker; }
+    const B = n.blocker || car, pdx = B.x - n.x, pdy = B.y - n.y, pf = pdx * n.hx + pdy * n.hy;
+    if (n.shiftT && (pf < -(n.half + B.half + 16) || Math.abs(pf) > 300)) { n.shiftT = 0; n.blocker = null; }
     n.shift = (n.shift || 0) + ((n.shiftT || 0) - (n.shift || 0)) * Math.min(1, dt * 2.2);
     const acc = n.bike ? 320 : n.id === 'bus' || n.id === 'truck' ? 140 : 230;
     n.v = n.v < target ? Math.min(target, n.v + acc * dt) : Math.max(target, n.v - 650 * dt);
@@ -1556,6 +1763,18 @@ function collide() {
         if (d < m && d > 0) bump(dx / d, dy / d, m - d, true);
       }
     }
+    for (const n of abandoned) {
+      if (Math.abs(n.x - px) > 160 || Math.abs(n.y - py) > 160) continue;
+      for (const k of n.offs) {
+        const dx = px - (n.x + n.hx * k), dy = py - (n.y + n.hy * k), d = Math.hypot(dx, dy), m = r + n.r;
+        if (d < m && d > 0) bump(dx / d, dy / d, m - d, true);
+      }
+    }
+    {
+      const qx = clamp(px, PIER.x, PIER.x + PIER.w), qy = clamp(py, PIER.y, PIER.y + PIER.h);
+      const dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy);
+      if (d < r) { if (d === 0) bump(0, -1, r); else bump(dx / d, dy / d, r - d); }
+    }
     for (const q of peds) {
       if (Math.abs(q.x - px) > 40 || Math.abs(q.y - py) > 40) continue;
       const dx = px - q.x, dy = py - q.y, d = Math.hypot(dx, dy), m = r + q.r;
@@ -1566,7 +1785,7 @@ function collide() {
   if (car.x < e) bump(1, 0, e - car.x);
   if (car.y < e) bump(0, 1, e - car.y);
   if (car.x > W - e) bump(-1, 0, car.x - (W - e));
-  if (car.y > H - e) bump(0, -1, car.y - (H - e));
+  if (car.y > SHORE - e) bump(0, -1, car.y - (SHORE - e));
 }
 
 /* ───────── RENDER ───────── */
@@ -1623,12 +1842,20 @@ function render(dt, t) {
   placeCar(playerMesh, car.x, car.y, car.a, car.v, car.steer, dt);
   styleVehicle(playerMesh, car, t, dt);
   if (onFoot) {
-    person.g.position.set(X(walker.x), 0, X(walker.y)); person.g.rotation.y = -walker.a;
-    const k = Math.min(1, Math.abs(walker.v) / 60), sw = Math.sin(walker.phase) * 0.75 * k;
-    person.limbs[0].rotation.z = sw; person.limbs[1].rotation.z = -sw; person.limbs[2].rotation.z = -sw * 0.8; person.limbs[3].rotation.z = sw * 0.8;
-    person.body.position.y = Math.abs(Math.sin(walker.phase)) * 0.06 * k;
+    person.g.position.set(X(walker.x), (onPier(walker.x, walker.y) ? 0.44 : 0) + walker.z, X(walker.y)); person.g.rotation.y = -walker.a;
+    const k = Math.min(1, Math.abs(walker.v) / 60), sw = Math.sin(walker.phase) * (0.75 + walker.run * 0.35) * k;
+    if (walker.z > 0) {                               // in the air: knees up, arms out
+      person.limbs[0].rotation.z = 0.8; person.limbs[1].rotation.z = -0.3; person.limbs[2].rotation.z = -0.9; person.limbs[3].rotation.z = 1.1;
+      person.body.position.y = 0;
+    } else {
+      person.limbs[0].rotation.z = sw; person.limbs[1].rotation.z = -sw; person.limbs[2].rotation.z = -sw * 0.8; person.limbs[3].rotation.z = sw * 0.8;
+      person.body.position.y = Math.abs(Math.sin(walker.phase)) * (0.06 + walker.run * 0.05) * k;
+    }
+    person.body.rotation.z = -0.2 * walker.run * k;
   }
-  npcs.forEach((n, i) => placeCar(npcMeshes[i], n.x, n.y, n.a, n.v, 0, dt));
+  npcs.forEach(n => placeCar(n.mesh, n.x, n.y, n.a, n.v, 0, dt));
+  for (const o of abandoned) styleVehicle(o.mesh, o, t, dt);
+  beach.tick(t);
   renderPeds();
   const sOn = Math.floor(t / 170) % 2;
   for (const [r, b] of sirens) { r.emissiveIntensity = sOn ? 2.6 : 0.15; b.emissiveIntensity = sOn ? 0.15 : 2.6; }
@@ -1700,16 +1927,20 @@ function tickTV(t) {
 const mini = $('minimap'), mctx = mini.getContext('2d');
 function drawMinimap() {
   const s = mini.width / W;
-  mctx.fillStyle = '#7ccf5b'; mctx.fillRect(0, 0, mini.width, mini.height);
+  mctx.fillStyle = '#1f8fc4'; mctx.fillRect(0, 0, mini.width, mini.height);
+  mctx.fillStyle = '#ead6a6'; mctx.fillRect(0, H * s, mini.width, (SHORE - H) * s);
+  mctx.fillStyle = '#a87b4f'; mctx.fillRect(PIER.x * s, PIER.y * s, PIER.w * s, PIER.h * s);
+  mctx.fillStyle = '#7ccf5b'; mctx.fillRect(0, 0, mini.width, H * s);
   mctx.fillStyle = '#475569';
   for (const y of ROAD_Y) mctx.fillRect(0, (y - RW / 2) * s, mini.width, RW * s);
-  for (const x of ROAD_X) mctx.fillRect((x - RW / 2) * s, 0, RW * s, mini.height);
+  for (const x of ROAD_X) mctx.fillRect((x - RW / 2) * s, 0, RW * s, H * s);
   mctx.fillStyle = '#3b82f6'; mctx.beginPath(); mctx.ellipse(lake.x * s, lake.y * s, lake.rx * s, lake.ry * s, 0, 0, Math.PI * 2); mctx.fill();
   for (const b of BUILDINGS) { mctx.fillStyle = nearB === b ? '#fde047' : b.roof; mctx.fillRect(b.x * s, b.y * s, b.w * s, b.h * s); }
   mctx.font = '11px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
   for (const b of BUILDINGS) mctx.fillText(b.icon, b.cx * s, (b.y + b.h / 2) * s);
   mctx.fillText('📺', tron.x * s, tron.y * s);
   mctx.fillText('🏁', gate.x * s, gate.y * s);
+  mctx.fillText('🏖️', 1000 * s, (H + SHORE) / 2 * s);
   mctx.save(); mctx.translate(car.x * s, car.y * s); mctx.rotate(car.a);
   mctx.fillStyle = '#e11d48'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5;
   mctx.beginPath(); mctx.moveTo(7, 0); mctx.lineTo(-5, -5); mctx.lineTo(-5, 5); mctx.closePath(); mctx.fill(); mctx.stroke();
@@ -1736,13 +1967,18 @@ function setPrompt(o) {
   promptEl.hidden = false;
 }
 function updatePrompt() {
-  if (nearCar) setPrompt({ icon: V_ICON[playerChoice.id] || '🚗', name: CAT[playerChoice.id].name, sub: 'Kendaraanmu', btn: 'Naik' });
+  if (nearCar) setPrompt({ icon: V_ICON[curVeh.id] || '🚗', name: CAT[curVeh.id].name, sub: 'Kendaraanmu', btn: 'Naik' });
+  else if (nearVeh) {
+    const moving = nearVeh.npc && Math.abs(nearVeh.v) > 30;
+    setPrompt({ icon: V_ICON[nearVeh.id] || '🚗', name: CAT[nearVeh.id].name, sub: moving ? 'Hentikan kendaraan ini' : nearVeh.npc ? 'Ambil alih kendaraan' : 'Kendaraan yang kamu tinggal', btn: moving ? '✋ Stop' : 'Ambil' });
+  }
   else if (nearB) setPrompt({ icon: nearB.icon, name: nearB.name, sub: nearB.sub, btn: nearB === gate ? 'Balapan' : 'Masuk' });
   else setPrompt(null);
 }
 $('promptBtn').addEventListener('click', () => {
   if (state === 'scene' && active && active.action) active.action();
   else if (state === 'drive' && nearCar) toggleFoot();
+  else if (state === 'drive' && nearVeh) useNearVehicle();
   else if (state === 'drive' && nearB) enterBuilding(nearB);
 });
 
@@ -1760,23 +1996,87 @@ function toggleFoot() {
     if (!nearCar) { setHint('<span>Jalan ke dekat kendaraanmu untuk naik lagi</span>'); return; }
     onFoot = false; camDistT = clamp(7 + playerMesh.userData.len * 1.5, 8, 26); camYaw = car.a;
   }
+  walker.z = walker.vz = 0;
+  setFootUI();
+  nearCar = false; updatePrompt();
+}
+function boardIfWalking() { if (onFoot) { onFoot = false; walker.z = walker.vz = 0; setFootUI(); camDistT = clamp(7 + playerMesh.userData.len * 1.5, 8, 26); } }
+$('btnFoot').addEventListener('click', toggleFoot);
+
+/* ───────── on foot: run, jump, stop and take other vehicles ───────── */
+function setFootUI() {
   person.g.visible = onFoot;
   $('btnFoot').classList.toggle('on', onFoot);
   $('btnFoot').querySelector('span').textContent = onFoot ? 'Naik' : 'Turun';
-  nearCar = false; updatePrompt();
+  document.body.classList.toggle('on-foot', onFoot);
 }
-function boardIfWalking() { if (onFoot) { onFoot = false; person.g.visible = false; $('btnFoot').classList.remove('on'); $('btnFoot').querySelector('span').textContent = 'Turun'; camDistT = clamp(7 + playerMesh.userData.len * 1.5, 8, 26); } }
-$('btnFoot').addEventListener('click', toggleFoot);
+function jump() {
+  if (!onFoot || state !== 'drive' || walker.z > 0.02) return;
+  walker.vz = 5.6; audio.blip('jump');
+}
+const TRAFFIC_TOT = TRAFFIC_MIX.reduce((a, m) => a + m[1], 0);
+function pickTraffic() { let r = Math.random() * TRAFFIC_TOT; for (const [id, w] of TRAFFIC_MIX) { r -= w; if (r <= 0) return id; } return 'sedan'; }
+// a taken NPC is replaced by a fresh vehicle that enters through the tunnel at the end of its road
+function respawnNpc(n) {
+  n.id = pickTraffic(); n.bike = n.id === 'moto' || n.id === 'scooter';
+  n.lat = n.road + n.kerb * (LANE + (n.bike ? 12 : 0));
+  n.cruise = n.bike ? 175 + Math.random() * 30 : n.id === 'bus' || n.id === 'truck' ? 120 : 145 + Math.random() * 45;
+  n.s = n.dir > 0 ? -80 : n.len + 80; n.v = n.cruise * 0.6; n.hold = 0; n.shift = n.shiftT = 0; n.blockT = 0;
+  dressNpc(n, Math.random);
+}
+// the driver climbs out on the pavement side and runs off, then carries on as a pedestrian
+function driverFlees(n) {
+  const far = peds.filter(p => p.mode !== 'flee' && Math.hypot(p.x - walker.x, p.y - walker.y) > 500);
+  const p = far.length ? far[Math.floor(Math.random() * far.length)] : peds[0];
+  if (!p) return;
+  const kx = n.axis === 'h' ? 0 : n.kerb, ky = n.axis === 'h' ? n.kerb : 0;
+  p.x = n.x + kx * (n.r + 6); p.y = n.y + ky * (n.r + 6);
+  const along = (Math.random() < 0.5 ? -1 : 1) * 50;
+  p.flee = n.axis === 'h' ? { x: n.x + along, y: n.road + n.kerb * PED_OFF, axis: 'h', road: n.road, side: n.kerb }
+                          : { x: n.road + n.kerb * PED_OFF, y: n.y + along, axis: 'v', road: n.road, side: n.kerb };
+  p.mode = 'flee'; p.v = 0;
+}
+function leaveCurrentCar() {
+  const o = { id: curVeh.id, color: curVeh.color, mesh: playerMesh, x: car.x, y: car.y, a: car.a, hx: Math.cos(car.a), hy: Math.sin(car.a),
+    half: car.half, r: car.r, offs: car.offs.slice(), v: 0, steer: 0, brake: false, st: car.st, npc: false };
+  abandoned.push(o);
+  if (abandoned.length > 4) scene.remove(abandoned.shift().mesh);
+  return o;
+}
+function useNearVehicle() {
+  const o = nearVeh;
+  if (!o || state !== 'drive' || !onFoot) return;
+  if (o.npc && Math.abs(o.v) > 30) {                  // first press: wave it down
+    o.hold = 6; audio.blip();
+    setHint('<span>✋ Kendaraan berhenti. Tekan <kbd>E</kbd> lagi untuk mengambil alih</span>');
+    return;
+  }
+  const left = leaveCurrentCar();
+  car.x = o.x; car.y = o.y; car.a = o.a; car.v = 0; car.steer = 0;
+  if (o.npc) {
+    useVehicle(o.id, o.color, left.mesh);
+    driverFlees(o);
+    respawnNpc(o);
+    setHint('<span>🔑 Kamu mengambil alih ' + CAT[curVeh.id].name + '. Kendaraan lamamu diparkir di tempat tadi.</span>');
+  } else {
+    abandoned.splice(abandoned.indexOf(o), 1); scene.remove(o.mesh);
+    useVehicle(o.id, o.color, left.mesh);
+  }
+  onFoot = false; walker.z = walker.vz = 0; setFootUI();
+  camYaw = car.a; camBlend = 0; nearVeh = null; nearCar = false;
+  audio.blip('door'); updatePrompt();
+}
+$('btnJump').addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
 
 /* ───────── SOUND + DAY/NIGHT BUTTONS ───────── */
 let sceneV = 0;
 function engineKind() {
-  const t = CAT[playerChoice.id].type;
+  const t = CAT[curVeh.id].type;
   return t === 'moto' || t === 'scooter' || t === 'motorbike' ? 'bike' : t === 'bus' || t === 'truck' ? 'heavy' : t === 'formula' ? 'formula' : 'car';
 }
 function tickAudio(dt) {
   if (audio.muted) return;
-  const max = CAT[playerChoice.id].st.max;
+  const max = CAT[curVeh.id].st.max;
   if (state === 'drive' && !active && !onFoot) audio.engine(true, engineKind(), Math.abs(car.v) / max, readInput().throttle);
   else if (active && active === raceExt) audio.engine(true, engineKind(), Math.abs(sceneV) / max, keys.KeyW || keys.ArrowUp ? 1 : 0);
   else audio.engine(false);
@@ -1964,6 +2264,18 @@ BUILDINGS.forEach(b => {
   btn.type = 'button'; btn.className = 'travel-item race'; btn.style.setProperty('--roof', '#111827');
   btn.innerHTML = `<span class="t-emoji">🏁</span><span><b>Sirkuit Balap</b><small>Balapan 3 lap lawan AI</small></span>`;
   btn.addEventListener('click', () => { closeTravel(); travelTo(gate); });
+  grid.appendChild(btn);
+}
+{
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'travel-item'; btn.style.setProperty('--roof', '#0ea5e9');
+  btn.innerHTML = `<span class="t-emoji">🏖️</span><span><b>Pantai Mirhan</b><small>Pasir, laut & dermaga</small></span>`;
+  btn.addEventListener('click', () => {
+    closeTravel();
+    if (active) leaveSceneNow();
+    boardIfWalking();
+    car.x = 1450; car.y = H + 110; car.a = Math.PI / 2; car.v = 0; camYaw = car.a; camBlend = 1; nearB = null; state = 'drive';
+  });
   grid.appendChild(btn);
 }
 function openTravel() {
@@ -2226,7 +2538,7 @@ requestAnimationFrame(frame);
 
 ready = true;
 window.__cityReady = true;
-window.__city = { car, walker, peds, npcs, cam: camera, get active() { return active; }, get state() { return state; } };
+window.__city = { car, walker, peds, npcs, abandoned, cam: camera, get veh() { return curVeh; }, get onFoot() { return onFoot; }, get active() { return active; }, get state() { return state; } };
 const sb = $('btnStart');
 sb.disabled = false; sb.innerHTML = '<i class="fa-solid fa-car-side"></i> Mulai Berkendara';
 

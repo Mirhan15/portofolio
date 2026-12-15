@@ -47,7 +47,7 @@
 </header>
 
 <div class="hud-minimap" title="Klik untuk membuka peta">
-  <canvas id="minimap" width="220" height="152"></canvas>
+  <canvas id="minimap" width="220" height="182"></canvas>
 </div>
 
 <div class="hud-side">
@@ -78,6 +78,7 @@
   <span><kbd>Spasi</kbd> rem</span>
   <span><kbd>E</kbd> masuk</span>
   <span><kbd>F</kbd> jalan kaki</span>
+  <span><kbd>Shift</kbd> lari · <kbd>Spasi</kbd> lompat · <kbd>E</kbd> stop/ambil mobil</span>
   <span><kbd>H</kbd> klakson</span>
   <span><kbd>N</kbd> malam</span>
   <span><kbd>M</kbd> peta</span>
@@ -86,6 +87,7 @@
 </div>
 
 <div class="joy" id="joy" aria-hidden="true"><div class="joy-knob" id="joyKnob"></div></div>
+<button type="button" class="hud-jump" id="btnJump" aria-label="Lompat">⤒</button>
 
 <!-- ═══════════ INTRO ═══════════ -->
 <div class="intro" id="intro">
@@ -494,7 +496,7 @@
   window.__cityFallback = function () {
     if (window.__cityFallbackDone || window.__cityReady) return;
     window.__cityFallbackDone = true;
-    ['btnView', 'btnGarage', 'btnPickCar', 'btnFoot', 'btnSound', 'btnTime', 'tour'].forEach(function (id) { var v = document.getElementById(id); if (v) v.hidden = true; });
+    ['btnView', 'btnGarage', 'btnPickCar', 'btnFoot', 'btnSound', 'btnTime', 'btnJump', 'tour'].forEach(function (id) { var v = document.getElementById(id); if (v) v.hidden = true; });
     var s = document.createElement('script'); s.src = 'js/game2d.js';
     s.onload = function () { var b = document.getElementById('btnStart'); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-car-side"></i> Mulai Berkendara'; };
     document.body.appendChild(s);

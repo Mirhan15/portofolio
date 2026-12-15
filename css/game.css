@@ -99,7 +99,7 @@ kbd {
   position: fixed; left: 12px; bottom: 12px; z-index: 50; cursor: pointer;
   padding: 6px; background: var(--paper); border: var(--line); border-radius: 14px; box-shadow: var(--pop);
 }
-.hud-minimap canvas { display: block; width: 220px; height: 152px; border-radius: 8px; }
+.hud-minimap canvas { display: block; width: 220px; height: 182px; border-radius: 8px; }
 
 .hud-speed {
   position: fixed; left: 250px; bottom: 12px; z-index: 50;
@@ -151,7 +151,7 @@ body:not(.playing) .hud-hint, body:not(.playing) .hud-speed, body:not(.playing) 
   body.playing .joy { display: block; }
   .hud-hint { display: none; }
   .hud-minimap { left: auto; right: 12px; bottom: auto; top: 76px; }
-  .hud-minimap canvas { width: 140px; height: 97px; }
+  .hud-minimap canvas { width: 140px; height: 116px; }
   .hud-speed { left: auto; right: 12px; bottom: 96px; width: 62px; height: 62px; }
   .hud-speed b { font-size: 1.15rem; }
   .hud-prompt { bottom: 24px; left: auto; right: 12px; transform: none; animation: none; }
@@ -662,7 +662,7 @@ body.in-scene #btnTime, body.in-scene .tour { display: none; }
 .tour-go.ghost { flex: 0 0 auto; color: var(--ink); background: #fff; }
 .intro-actions .btn-game.classic { grid-column: 1 / -1; font-size: 0.9rem; padding: 10px; background: #f1f5f9; color: var(--ink); text-decoration: none; }
 @media (pointer: coarse) {
-  .hud-side { top: 196px; }
+  .hud-side { top: 215px; }
   .hud-round { width: 42px; height: 42px; }
 }
 @media (max-width: 640px) {
@@ -710,3 +710,12 @@ body.in-scene #btnTime, body.in-scene .tour { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* jump button (touch, on foot only) */
+.hud-jump {
+  position: fixed; left: 57px; bottom: 172px; z-index: 55; display: none; width: 64px; height: 64px; border-radius: 50%;
+  font: 700 1.6rem var(--font-heading); color: var(--ink); background: var(--yellow); border: var(--line); box-shadow: 0 3px 0 var(--ink);
+  touch-action: none; cursor: pointer;
+}
+.hud-jump:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+@media (pointer: coarse) { body.playing.on-foot:not(.in-scene) .hud-jump { display: block; } }
